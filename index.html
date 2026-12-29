@@ -485,13 +485,25 @@ CASE STUDY</span>
 </div>
 <script>
 (function(){
+
+var DETAILS={
+'orven':['Orven — राजधानी Lioraven','हिमालको देश। नदीहरू यहाँ जन्मिन्छन्। चाड: दशैं, तिहार, बुद्ध जयन्ती, तमु ल्होसार। कथा: जोडी यही डाँडाबाट संसार हेर्छ।'],
+'silvara':['Silvara — राजधानी Saelomi','हरियालीको देश। वन, झरना, रुखघर। चाड: रुख रोप्ने चाड।'],
+'elyris':['Elyris — राजधानी Aelyra','पानीको देश। नहर सहर, ताल, जलविद्युत्। चाड: पानी चाड, डुङ्गा दौड।'],
+'novia':['Novia — राजधानी Niyomi','डिजिटल सहर। रोबोट र मानिस सँगै। चाड: प्रविधि चाड।'],
+'myren':['Myren — राजधानी Lumiya','खाना र खेतको देश। मसला, चाड, किसान। चाड: होली, दिवाली, छठ।'],
+'avenix':['Avenix — राजधानी Aevis','इन्जिनियरिङ देश। पुल, मेसिन, बन्दरगाह।'],
+'ocelia':['Ocelia — राजधानी Viyara','टापु देश। बन्दरगाह, व्यापार, समुद्र।'],
+'aveloria':['Aveloria — राजधानी Zeliya','कला देश। सङ्गीत, फेसन, पुरानो सहर। चाड: कला चाड।'],
+'solenis':['Solenis — राजधानी Solara','घामको देश। सौर्य फार्म, समुद्रमा तेल। चाड: इद, घाम चाड।']
+};
 var modal=document.getElementById('country-modal'),img=document.getElementById('country-img'),cap=document.getElementById('country-caption');
 document.querySelectorAll('img[src*="-poster.webp"],img[src*="belsarin-map"]').forEach(function(el){
  el.style.cursor='pointer'; el.title='Click to open';
  el.addEventListener('click',function(){
   var card=el.closest('.project-card')||el.parentElement;
   var title=card?card.innerText.split('\n').filter(Boolean).slice(0,3).join(' — '):el.alt;
-  img.src=el.src; cap.textContent=title; modal.style.display='flex';
+  img.src=el.src; var key=Object.keys(DETAILS).find(function(k){return el.src.toLowerCase().includes(k)}); cap.innerHTML=key?('<b>'+DETAILS[key][0]+'</b><br>'+DETAILS[key][1]):title; modal.style.display='flex';
  });
 });
 function close(){modal.style.display='none';img.src='';}
