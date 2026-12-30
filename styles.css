@@ -1182,8 +1182,8 @@ p {
 .flag-card h3{color:#fff;font-size:22px;line-height:1.25;margin:16px 0 4px}
 .flag-card .flag-capital{color:#f5c86b;font-size:17px;font-weight:600;margin:0 0 4px}
 .flag-card .flag-meaning{color:#e8f4ff;font-size:16px;line-height:1.55;margin:0}
-.flag-title-row{display:flex;align-items:center;gap:12px;margin-top:6px}
-.flag-title-row .project-title{margin:0}
+.flag-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px;width:100%}
+.flag-title-row .project-title{margin:0;text-align:left}.flag-title-row .flag-badge{margin-left:auto}
 .flag-badge{width:58px;flex:0 0 58px;border-radius:7px;box-shadow:0 7px 16px rgba(0,0,0,.4)}
 .flag-badge-lg{width:96px;flex:0 0 96px;border-radius:9px}
 .today-flag-row{display:flex;align-items:center;gap:16px;margin:14px 0}
