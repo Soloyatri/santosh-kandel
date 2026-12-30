@@ -1228,3 +1228,8 @@ p {
 .country-buttons button{justify-content:space-between;perspective:700px}
 .country-buttons .country-btn-name{order:1;text-align:left}
 .country-buttons .flag-badge{order:2;margin-left:auto;transform-style:preserve-3d}
+
+/* Video platform links (2026-12-30) */
+.video-platforms{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 4px}
+.video-platforms .btn{text-decoration:none}
+@media(max-width:560px){.video-platforms .btn{flex:1 1 100%;text-align:center}}
