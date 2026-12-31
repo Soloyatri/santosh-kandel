@@ -1245,3 +1245,14 @@ p {
 .social-app-instagram svg{background:#000;border:1px solid rgba(255,255,255,.22)}
 .social-app-youtube svg{background:#c00}
 @media(max-width:560px){.social-app-row{gap:10px}.social-app{width:52px;font-size:.7rem}.social-app svg{width:44px;height:44px;padding:8px;border-radius:12px}}
+/* Compact gaps: follow / couple / contact (2026-12-31) */
+#follow,#couple-story,#contact{min-height:auto!important}
+#follow{padding:28px 5% 12px!important}
+#couple-story{padding:12px 5%!important}
+#contact{padding:12px 5% 28px!important}
+#follow .content-block,#couple-story .content-block{padding:20px 22px!important}
+#follow .section-heading{margin:0 0 6px!important}
+#follow .social-app-row{margin:10px auto 0!important}
+#contact .contact-box{padding:28px 22px!important}
+.main-footer{padding-top:18px!important;padding-bottom:18px!important}
+@media(max-width:760px){#follow{padding:20px 4% 8px!important}#couple-story{padding:8px 4%!important}#contact{padding:8px 4% 20px!important}}
