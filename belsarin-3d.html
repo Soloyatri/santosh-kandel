@@ -5429,7 +5429,64 @@ peak(22,-246,108,88,0x46586c,.74);  peak(90,-238,90,80,0x506478,.78);
 peak(155,-222,72,72,0x46586c,.72);  peak(-198,-238,72,74,0x506478,.74);
 peak(0,-282,142,112,0x3a4e63,.70);
 function hill(x,z,r,h,color){
-  var m=sph(world,r,mat(color,1),x,-r+h,z,1,1,1); m.castShadow=false; return m;
+  /* Reference pahad: steep green ridge, not a smooth ball — ridged faces,
+     gullies with dark rock, many shades of green, trees on the slopes. */
+  if(color>0xa0b0a0){ var sm=sph(world,r,mat(color,1),x,-r+h,z,1,1,1); sm.castShadow=false; return sm; }
+  var H=h*2.3, g=new THREE.ConeGeometry(r,H,56,12), pos=g.attributes.position, colors=[];
+  var greens=[new THREE.Color(0x2e5d27),new THREE.Color(0x3f7a30),new THREE.Color(0x57963c),
+              new THREE.Color(0x74b34a),new THREE.Color(0x4c8a3a)], rock=new THREE.Color(0x4a4a42), c=new THREE.Color();
+  for(var i=0;i<pos.count;i++){
+    var px=pos.getX(i), pz=pos.getZ(i), t=(pos.getY(i)+H/2)/H, ang=Math.atan2(pz,px);
+    var ridge=1+Math.sin(ang*6+x*.7)*0.16*(1-t)+Math.sin(ang*11+z)*0.09*(1-t)+Math.sin(ang*19+t*8)*0.035;
+    pos.setX(i,px*ridge); pos.setZ(i,pz*ridge*0.82);
+    var n=Math.abs(Math.sin(ang*9+x+t*14)*Math.cos(ang*5-t*9));
+    c.copy(greens[Math.min(4,Math.floor(n*5))]);
+    if(Math.sin(ang*6+x*.7)<-0.82 && t<0.75) c.lerp(rock,0.55); /* rocky gully */
+    c.offsetHSL(0,0,(t-0.4)*0.03);
+    colors.push(c.r,c.g,c.b);
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3)); g.computeVertexNormals();
+  var m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));
+  m.position.set(x,H/2-1.5,z); m.castShadow=false; m.receiveShadow=true; world.add(m);
+  /* trees clinging to the steep slopes */
+  for(var ti=0;ti<46;ti++){
+    var a=ti*2.399+x, tt=0.12+((ti*37)%70)/100, rr=r*(1-tt)*0.96;
+    var tx=x+Math.cos(a)*rr, tz=z+Math.sin(a)*rr*0.82, ty=H*tt-1.5;
+    if(ty<1) continue;
+    var tr=new THREE.Mesh(new THREE.ConeGeometry(1.15,3.6,7),mat(ti%2?0x2f6630:0x3d7a34,1));
+    tr.position.set(tx,ty+1.6,tz); tr.castShadow=false; world.add(tr);
+  }
+  m.userData={H:H,r:r}; return m;
+}
+/* Winding pahad road cut into the steep green slope, like the reference:
+   grey asphalt, yellow edge lines, black-white roadside posts. */
+function windingHillRoad(cx,cz,r,H,face){
+  var pts=[];
+  for(var i=0;i<=40;i++){
+    var t=i/40, ang=face+Math.sin(t*Math.PI*3.2)*0.85, d=r*(1-t*0.72);
+    pts.push(new THREE.Vector3(cx+Math.cos(ang)*d, H*(t*0.72)-1.2, cz+Math.sin(ang)*d*0.82));
+  }
+  function ribbon(width,matl,lift,off){
+    var verts=[],idx=[];
+    for(var i=0;i<pts.length;i++){
+      var p=pts[i], q=pts[Math.min(i+1,pts.length-1)], o=pts[Math.max(i-1,0)];
+      var dx=q.x-o.x, dz=q.z-o.z, L=Math.hypot(dx,dz)||1, nx=-dz/L, nz=dx/L;
+      verts.push(p.x+nx*(off-width/2),p.y+lift,p.z+nz*(off-width/2),
+                 p.x+nx*(off+width/2),p.y+lift,p.z+nz*(off+width/2));
+      if(i<pts.length-1){ var a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
+    }
+    var g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3)); g.setIndex(idx); g.computeVertexNormals();
+    var m=new THREE.Mesh(g,matl); m.receiveShadow=true; world.add(m); return m;
+  }
+  ribbon(5.2,new THREE.MeshStandardMaterial({color:0x4c5257,roughness:.95,side:THREE.DoubleSide}),0.18,0);
+  ribbon(0.22,new THREE.MeshBasicMaterial({color:0xf2c230,side:THREE.DoubleSide}),0.24,2.35);
+  ribbon(0.22,new THREE.MeshBasicMaterial({color:0xf2c230,side:THREE.DoubleSide}),0.24,-2.35);
+  for(var i=2;i<pts.length-1;i+=3){
+    var p=pts[i], q=pts[i+1], dx=q.x-p.x, dz=q.z-p.z, L=Math.hypot(dx,dz)||1;
+    var post=box(world,0.32,0.95,0.32,mat(i%6?0xf2f2f2:0x222222,1),p.x-dz/L*3.1,p.y+0.65,p.z+dx/L*3.1);
+    post.castShadow=false;
+  }
 }
 hill(-88,-48,40,14,0x55794a); hill(135,-80,38,13,0x4f7346);
 hill(-78,112,38,13,0x5d814f);  hill(62,118,38,13,0x55794a);
@@ -7854,6 +7911,9 @@ terraces(-54,2,1);
 terraces(54,44,-1);
 bigSign(-38,0,0.7,'पहाड','गह्रा खेत · सल्ला वन','#3d6a2e',5);
 bigSign(38,42,-0.7,'पहाड','गह्रा खेत · हरियो डाँडा','#3d6a2e',5);
+windingHillRoad(-78,112,38,13*2.3,-Math.PI/2); /* switchbacks up the south pahad, seen from highway */
+windingHillRoad(62,118,38,13*2.3,-Math.PI/2);
+windingHillRoad(-88,-48,40,14*2.3,0.4);
 /* Terai: flat land, sal forest, rice paddies with water, canal, elephant grass */
 function salTree(x,z,s){
   var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
