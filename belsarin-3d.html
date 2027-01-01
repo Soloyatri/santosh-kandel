@@ -5093,7 +5093,10 @@ function signTex(main, sub, bg, fg){
 }
 function facadeTex(base, trim, floors, cols, lit, plain, variant){
   return cachedTex('fac|'+base+'|'+trim+'|'+floors+'|'+cols+'|'+(plain?1:0),function(){
-  return makeTex(512, 640, function(ctx,w,h){
+  var glowC=null, glowX=null;
+  var tex=makeTex(512, 640, function(ctx,w,h){
+    glowC=document.createElement('canvas'); glowC.width=w; glowC.height=h;
+    glowX=glowC.getContext('2d'); glowX.fillStyle='#000'; glowX.fillRect(0,0,w,h);
     /* plaster / brick body with weathering, not a flat colour */
     ctx.fillStyle=base; ctx.fillRect(0,0,w,h);
     var i,x,y;
@@ -5119,7 +5122,9 @@ function facadeTex(base, trim, floors, cols, lit, plain, variant){
       for(var pf=0;pf<floors;pf++) for(var pc=0;pc<2;pc++){
         x=(pc+0.5)*(w/2)-34; y=(pf+0.55)*(h/floors)-52;
         ctx.fillStyle=trim; ctx.fillRect(x-6,y-6,80,116);
-        ctx.fillStyle=Math.random()<lit?'#ffd98a':'#31485c'; ctx.fillRect(x,y,68,104);
+        var pLit=Math.random()<lit+.38;
+        ctx.fillStyle=pLit?'#ffd98a':'#31485c'; ctx.fillRect(x,y,68,104);
+        if(pLit){ glowX.fillStyle='#ffb85e'; glowX.fillRect(x,y,68,104); }
         ctx.fillStyle='rgba(200,230,245,.35)'; ctx.fillRect(x+5,y+5,20,94);
         ctx.strokeStyle=trim; ctx.lineWidth=5;
         ctx.beginPath(); ctx.moveTo(x+34,y); ctx.lineTo(x+34,y+104); ctx.stroke();
@@ -5134,6 +5139,9 @@ function facadeTex(base, trim, floors, cols, lit, plain, variant){
       ctx.fillStyle=trim; ctx.fillRect(x-6,y-6,ww+12,wh+12);
       ctx.fillRect(x-11,y+wh+5,ww+22,9);
       var isLit = Math.random()<lit;
+      if (isLit || Math.random()<.42){ var gg=glowX.createLinearGradient(x,y,x,y+wh);
+        gg.addColorStop(0,'#ffe2a8'); gg.addColorStop(1,'#ff9e3d');
+        glowX.fillStyle=gg; glowX.fillRect(x,y,ww,wh); }
       var g=ctx.createLinearGradient(x,y,x+ww,y+wh);
       if (isLit){ g.addColorStop(0,'#ffe9b0'); g.addColorStop(1,'#e8a84e'); }
       else { g.addColorStop(0,'#7fa8c0'); g.addColorStop(.45,'#33506a'); g.addColorStop(1,'#1e3448'); }
@@ -5157,6 +5165,10 @@ function facadeTex(base, trim, floors, cols, lit, plain, variant){
       ctx.fillRect(x+4,y+wh+14,ww-8,26+Math.random()*30); ctx.globalAlpha=1;
     }
   });
+  var gt=new THREE.CanvasTexture(glowC);
+  if (THREE.SRGBColorSpace!==undefined) gt.colorSpace=THREE.SRGBColorSpace;
+  tex.userData.glow=gt;
+  return tex;
   });
 }
 function roofTex(base, line){
@@ -5193,19 +5205,28 @@ var grassTex = makeTex(512,512,function(ctx,w,h){
     ctx.beginPath(); ctx.ellipse(Math.random()*w,Math.random()*h,2+Math.random()*3,1.4+Math.random()*2,0,0,6.3); ctx.fill(); }
 },[40,40]);
 function glassTex(base){
-  return makeTex(512,640,function(ctx,w,h){
+  var glowC=null, glowX=null;
+  var tex=makeTex(512,640,function(ctx,w,h){
+    glowC=document.createElement('canvas'); glowC.width=w; glowC.height=h;
+    glowX=glowC.getContext('2d'); glowX.fillStyle='#000'; glowX.fillRect(0,0,w,h);
     ctx.fillStyle=base; ctx.fillRect(0,0,w,h);
     for(var f=0;f<9;f++) for(var c=0;c<5;c++){
       var x=c*(w/5)+6, y=f*(h/9)+6, ww=w/5-12, wh=h/9-12;
       var g=ctx.createLinearGradient(x,y,x+ww,y+wh);
       g.addColorStop(0,'#cfeaf2'); g.addColorStop(.5,'#6fa8bd'); g.addColorStop(1,'#3d6a80');
+      var gLit=Math.random()<.52;
       ctx.fillStyle= Math.random()<.14? '#ffd98a' : g;
       ctx.fillRect(x,y,ww,wh);
+      if(gLit){ glowX.fillStyle=Math.random()<.72?'#ffc98a':'#bfe2ff'; glowX.fillRect(x,y,ww,wh); }
       ctx.fillStyle='rgba(255,255,255,.20)';
       ctx.beginPath(); ctx.moveTo(x+4,y+wh); ctx.lineTo(x+ww*.42,y); ctx.lineTo(x+ww*.62,y); ctx.lineTo(x+ww*.24,y+wh); ctx.fill();
       ctx.fillStyle='rgba(10,18,24,.35)'; ctx.fillRect(x,y+wh-4,ww,4);
     }
   });
+  var gt=new THREE.CanvasTexture(glowC);
+  if (THREE.SRGBColorSpace!==undefined) gt.colorSpace=THREE.SRGBColorSpace;
+  tex.userData.glow=gt;
+  return tex;
 }
 var stoneTex = makeTex(512,512,function(ctx,w,h){
   ctx.fillStyle='#6e675c'; ctx.fillRect(0,0,w,h); /* mortar / earth between stones */
@@ -5716,6 +5737,20 @@ function wire(a,b,sag){
 
 /* ---------- buildings ---------- */
 var lampHeads=[];
+/* राति बल्ने झ्याल: facade/glass texture सँगै बनेको glow map, साँझमा मात्र बल्छ */
+var nightMats=[], nightMatCache={};
+function nightFacadeMat(tex,rough,metal,bump){
+  var k=tex.uuid+'/'+rough+'/'+(metal||0)+'/'+(bump||0);
+  if(!nightMatCache[k]){
+    var m=new THREE.MeshStandardMaterial({map:tex,bumpMap:bump?tex:null,bumpScale:bump||0,
+      roughness:rough,metalness:metal||0,
+      emissive:0xffc98a,emissiveMap:tex.userData.glow||null,emissiveIntensity:0});
+    nightMatCache[k]=m; nightMats.push({m:m,day:0,night:1.55});
+  }
+  return nightMatCache[k];
+}
+var nightWindowMat=new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa83d,emissiveIntensity:.08,roughness:.4});
+nightMats.push({m:nightWindowMat,day:.08,night:1.9});
 function wallLantern(parent,x,y,z){
   box(parent,.1,.3,.1,M.iron,x,y,z);
   var bulb=sph(parent,.11,new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffb84d,emissiveIntensity:.7,roughness:.4}),x,y-.05,z);
@@ -5931,7 +5966,7 @@ function oldBuilding(opts){
   var w=opts.w||5.6, h=opts.h||9, d=6;
   var floors=Math.max(2,Math.round(h/3));
   var facT=facadeTex(opts.base,opts.trim,floors,3,.16,false,(buildingSeed=(buildingSeed+1)%3));
-  var frontMat=new THREE.MeshStandardMaterial({map:facT,bumpMap:facT,bumpScale:.35,roughness:.92});
+  var frontMat=nightFacadeMat(facT,.92,0,.35);
   if (opts.shop){ shopShell(g,w,h,d,frontMat); shopInterior(g,w,d,opts.shop,opts.x,opts.z,opts.ry||0); }
   else {
     var body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),frontMat);
@@ -5939,7 +5974,7 @@ function oldBuilding(opts){
   }
   /* plainer side + back walls (thin planes, merged with the rest) */
   var sideT=facadeTex(opts.base,opts.trim,floors,2,.08,true);
-  var sideMat=new THREE.MeshStandardMaterial({map:sideT,bumpMap:sideT,bumpScale:.3,roughness:.94});
+  var sideMat=nightFacadeMat(sideT,.94,0,.3);
   plane(g,d,h,sideMat,-w/2-.015,h/2,0,-Math.PI/2);
   plane(g,d,h,sideMat,w/2+.015,h/2,0,Math.PI/2);
   plane(g,w,h,sideMat,0,h/2,-d/2-.015,Math.PI);
@@ -6325,7 +6360,7 @@ function newBuilding(x,z,ry,h,label,sub){
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; world.add(g);
   var w=9,d=8;
   var body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
-    new THREE.MeshStandardMaterial({map:glassTex('#7fa8b8'),roughness:.32,metalness:.25}));
+    nightFacadeMat(glassTex('#7fa8b8'),.32,.25,0));
   body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; g.add(body);
   box(g,w+.6,.5,d+.6,M.white,0,h+.25,0);
   box(g,w*.7,.24,3.4,mat(0x2e5a44,.9),0,h+.62,-1.4); /* green roof */
@@ -8443,7 +8478,7 @@ function simpleHouse(x,z,ry,h,pi,shop,sub,awn,signBg){
   var p=housePalettes[pi%housePalettes.length], w=5.8, d=6;
   var floors=Math.max(2,Math.round(h/3));
   var facT=facadeTex(p.base,p.trim,floors,3,.16,false,pi%3);
-  var wallMat=new THREE.MeshStandardMaterial({map:facT,bumpMap:facT,bumpScale:.3,roughness:.92});
+  var wallMat=nightFacadeMat(facT,.92,0,.3);
   if (shop){ shopShell(g,w,h,d,wallMat); shopInterior(g,w,d,shop,x,z,ry); }
   else {
     box(g,w,h,d,mat(new THREE.Color(p.base).getHex(),.94),0,h/2,0);
@@ -8635,8 +8670,10 @@ function countryTown(c,cx,cz,name,sub,isCap,seed){
   });
   stall(cx-6.2,cz+(isCap?23:20),Math.PI/2,seed%3);
   stall(cx+6.2,cz-(isCap?21:18),-Math.PI/2,(seed+1)%3);
-  lampPost(cx-4.8,cz-14,4.2); lampPost(cx+4.8,cz-2,4.2);
-  lampPost(cx-4.8,cz+10,4.2); lampPost(cx+4.8,cz+21,4.2);
+  /* street light दुवैतिर, राति सहर उज्यालो — बाटोको किनारमा, बाटोमाथि होइन */
+  (isCap?[-28,-21,-14,-7,7,14,21,28]:[-21,-14,-7,7,14,21]).forEach(function(dz,li){
+    lampPost(cx+(li%2?4.8:-4.8),cz+dz,4.4,li%2===0);
+  });
   if (c.kind==='desert'||c.kind==='island'||c.kind==='water'){ palm(cx-13,cz-20,1.1); palm(cx+13,cz+16,1); palm(cx-13,cz+18,.95); }
   else if (c.kind==='art'){ sakura(cx-13,cz-18,1.05); sakura(cx+13,cz+15,1); tree(cx-13,cz+16,1,true); }
   else { tree(cx-13,cz-19,1.1,seed%2===0); tree(cx+13,cz+16,1,true); pine(cx-13,cz+17,1.15); }
@@ -8715,7 +8752,7 @@ function landmark(c){
     boat(x-52,z+44,.6,0x3d7a52,.9);
   } else if (c.kind==='ai'){
     var tower2=new THREE.Group(); tower2.position.set(x+24,0,z-24); world.add(tower2);
-    cyl(tower2,3.2,4.4,26,new THREE.MeshStandardMaterial({map:glassTex('#5a8aa8'),roughness:.3,metalness:.3}),0,13,0,18);
+    cyl(tower2,3.2,4.4,26,nightFacadeMat(glassTex('#5a8aa8'),.3,.3,0),0,13,0,18);
     var ring=new THREE.Mesh(new THREE.TorusGeometry(4.6,.32,10,36),
       new THREE.MeshStandardMaterial({color:0x9fe8f2,emissive:0x3ec6e0,emissiveIntensity:1.3,roughness:.3}));
     ring.rotation.x=Math.PI/2; ring.position.y=21; tower2.add(ring); countryAnimated.push(ring);
@@ -8817,7 +8854,7 @@ function landmark(c){
   } else if (c.kind==='desert'){
     /* very tall own tower */
     var tw=new THREE.Group(); tw.position.set(x+26,0,z-26); world.add(tw);
-    cyl(tw,1.1,3.6,44,new THREE.MeshStandardMaterial({map:glassTex('#8ab8c8'),roughness:.28,metalness:.35}),0,22,0,16);
+    cyl(tw,1.1,3.6,44,nightFacadeMat(glassTex('#8ab8c8'),.28,.35,0),0,22,0,16);
     cyl(tw,.08,.5,12,mat(0xd9c9a8,.5,.4),0,50,0,10);
     sph(tw,.4,new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffb84d,emissiveIntensity:1.6}),0,56.2,0).castShadow=false;
     cyl(tw,5.4,6,.8,M.stone,0,.4,0,20);
@@ -8899,8 +8936,7 @@ function posterTower(x,z,h,base,trim,ry){
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0; world.add(g);
   var floors=Math.max(4,Math.round(h/3.2));
   var ft=facadeTex(base,trim,floors,4,.22,false,0);
-  var body=new THREE.Mesh(new THREE.BoxGeometry(7.5,h,7.5),
-    new THREE.MeshStandardMaterial({map:ft,bumpMap:ft,bumpScale:.25,roughness:.75}));
+  var body=new THREE.Mesh(new THREE.BoxGeometry(7.5,h,7.5),nightFacadeMat(ft,.75,0,.25));
   body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; g.add(body);
   box(g,8.1,.55,8.1,M.stoneDark,0,.28,0);
   box(g,8.2,.45,8.2,mat(new THREE.Color(trim).getHex(),.8),0,h+.22,0);
@@ -8921,7 +8957,7 @@ function posterHouse(x,z,ry,pi){
   box(g,5.4,h,5.6,mat(new THREE.Color(p.base).getHex(),.94),0,h/2,0);
   roof(g,6.2,1.6,6.4,pi%2?M.terra:M.slate,0,h,0);
   box(g,1,2.1,.14,M.woodDark,0,1.05,2.86);
-  box(g,.9,1.1,.12,mat(0xffd98a,.4),-1.5,2.7,2.86).castShadow=false;
+  box(g,.9,1.1,.12,nightWindowMat,-1.5,2.7,2.86).castShadow=false;
   box(g,.9,1.1,.12,mat(0x9fc8d8,.35),1.5,2.7,2.86).castShadow=false;
   contactShadow(g,0,0,3.6);
   collRect(x-3.1,x+3.1,z-3.1,z+3.1);
@@ -9050,7 +9086,7 @@ function posterDistrict(c,dx,dz,label,sub,type){
       tree(hx,hz,1.55,false);
       box(world,4.4,3,4.2,M.wood,hx,4.6,hz);
       roof(world,5.2,1.5,5,M.terra,hx,6.1,hz);
-      box(world,.9,1.1,.12,mat(0xffd98a,.4),hx,4.8,hz+2.16).castShadow=false;
+      box(world,.9,1.1,.12,nightWindowMat,hx,4.8,hz+2.16).castShadow=false;
     }
     waterfall(x+24,z-4,-.5,13);
   } else { /* generic landmark */
@@ -11692,6 +11728,116 @@ function updateFlags(t){
   })();
 })();
 
+
+/* ===== बाटोमाथिका object हटाउने =====
+   Vehicle road को lane भित्र परेको ठोस object (घर, रूख, stall, पार्क गरेको
+   गाडी, जनावर…) पूरै हट्छ। चलिरहेको गाडी/रेल, मान्छे, gate को माथिल्लो
+   भाग, बाटोको सतह/रेखा, किनारका lamp/sign र पुलमुनिका खम्बा रहन्छन्। */
+var roadObjectsRemoved=0;
+(function clearRoads(){
+  var corridors=[]; /* [x1,z1,x2,z2,halfWidth] */
+  function corr(x1,z1,x2,z2,hw){ corridors.push([x1,z1,x2,z2,hw]); }
+  COUNTRY_CENTRES.forEach(function(c){
+    if(c[0]===0&&c[1]===0) return; /* Orven: तल explicit vehicle road मात्र */
+    [-100,0,100].forEach(function(o){
+      corr(c[0]+o,c[1]-102,c[0]+o,c[1]+102,3.6);
+      corr(c[0]-102,c[1]+o,c[0]+102,c[1]+o,3.6);
+    });
+    [-100,0,100].forEach(function(dx){ [-100,0,100].forEach(function(dz){
+      var cap=(dx===0&&dz===0);
+      corr(c[0]+dx,c[1]+dz-(cap?36:29),c[0]+dx,c[1]+dz+(cap?36:29),4.2);
+    });});
+    corr(c[0]-38,c[1]-138,c[0]+38,c[1]-138,5.25); /* airport runway */
+  });
+  /* देश जोड्ने highway */
+  corr(-380,-60,-125,-60,3.6); corr(-380,-20,-380,760,3.6);
+  corr(0,154,0,760,3.6); corr(-380,380,380,380,3.6);
+  corr(-380,760,380,760,3.6); corr(380,380,380,760,3.6);
+  corr(380,760,380,1220,3.6);
+  /* Orven vehicle road हरू (पैदल galli/chowk होइन) */
+  corr(-125,62,105,62,3.6); corr(-125,-135,-125,115,3.6);
+  corr(14,-20,145,-20,3.6); corr(105,-20,105,125,3.6);
+  corr(-125,-78,62,-78,3.6); corr(0,44,0,62,3.6);
+  corr(62,-84,62,-78,3.6); corr(88,-38,105,-38,3.6);
+  corr(-55,-78,-55,-64,3.6); corr(0,58,0,74,3.6);
+  corr(10.7,-69,10.7,-13,3.1); /* Lioraven bus road */
+
+  var keep=new Set([bus,drone,cabin,cyclist,kite,kiteLine,flagMesh,orvenFlag,stream,ripple,bellPivot,swingGroup,merryGo,duckGroup]);
+  birds.forEach(function(b){ keep.add(b.g); });
+  countryAnimated.forEach(function(o){ keep.add(o); });
+  walkers.forEach(function(w){ keep.add(w.g); });
+  standers.forEach(function(st){ keep.add(st.g); });
+  clouds.forEach(function(c){ keep.add(c); });
+  flames.forEach(function(f){ keep.add(f); });
+  traffic.forEach(function(v){ keep.add(v.g); });
+  trains.forEach(function(tr){ keep.add(tr.g); });
+
+  function onRoad(bx0,bx1,bz0,bz1){
+    for(var i=0;i<corridors.length;i++){
+      var a=corridors[i], hw=a[4]-0.4; /* lane core, किनारा छोडेर */
+      var rx0=Math.min(a[0],a[2]), rx1=Math.max(a[0],a[2]);
+      var rz0=Math.min(a[1],a[3]), rz1=Math.max(a[1],a[3]);
+      if(a[0]===a[2]){ rx0-=hw; rx1+=hw; } else { rz0-=hw; rz1+=hw; }
+      var ox=Math.min(bx1,rx1)-Math.max(bx0,rx0);
+      var oz=Math.min(bz1,rz1)-Math.max(bz0,rz0);
+      if(ox>0.35&&oz>0.35) return true; /* किनारा छोएको मात्र होइन, lane भित्रै परेको */
+    }
+    return false;
+  }
+  world.updateMatrixWorld(true);
+  var badByRoot=new Map();
+  world.traverse(function(obj){
+    if(!obj.isMesh||obj.isInstancedMesh) return;
+    var root=obj, p=obj;
+    while(p&&p.parent&&p.parent!==world){ p=p.parent; }
+    root=p||obj;
+    p=obj;
+    while(p){ if(keep.has(p)) return; p=p.parent; }
+    if(!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    var bb=obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld);
+    var sx=bb.max.x-bb.min.x, sy=bb.max.y-bb.min.y, sz=bb.max.z-bb.min.z;
+    if(sy<0.5) return;              /* बाटो सतह, रेखा, zebra, speed bump */
+    if(bb.min.y>0.6) return;        /* gate beam, lamp arm, छाना, तार */
+    if(bb.min.y<-0.4) return;       /* पुलमुनिको खम्बा, जमिनमुनिको भाग */
+    if(sx>42||sz>42) return;        /* ठूलो ground slab / पहाड */
+    if(onRoad(bb.min.x,bb.max.x,bb.min.z,bb.max.z)){
+      if(!badByRoot.has(root)) badByRoot.set(root,[]);
+      badByRoot.get(root).push(obj);
+    }
+  });
+  badByRoot.forEach(function(bad,root){
+    var count=0, rb=new THREE.Box3();
+    root.traverse(function(o){ if(o.isMesh){ count++;
+      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      rb.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); }});
+    var rw=rb.max.x-rb.min.x, rd=rb.max.z-rb.min.z;
+    if(count>45&&rw<=26&&rd<=26){
+      /* ठूलो भवन: नहटाई बाटोबाट अलिकति सार्ने, सहर नबिग्रियोस् */
+      var dirs=[[1,0],[-1,0],[0,1],[0,-1]], done=false;
+      for(var step=0.4;step<=9&&!done;step+=0.4){
+        for(var di=0;di<4&&!done;di++){
+          var dx=dirs[di][0]*step, dz=dirs[di][1]*step;
+          if(!onRoad(rb.min.x+dx,rb.max.x+dx,rb.min.z+dz,rb.max.z+dz)){
+            root.position.x+=dx; root.position.z+=dz; done=true; roadObjectsRemoved++;
+          }
+        }
+      }
+      if(!done&&root.parent){ root.parent.remove(root); roadObjectsRemoved++; }
+    } else if(rw>26||rd>26){
+      /* फैलिएको group: बाटोमा परेको mesh मात्र हटाउने */
+      bad.forEach(function(m){ if(m.parent) m.parent.remove(m); roadObjectsRemoved++; });
+    } else if(root.parent){ root.parent.remove(root); roadObjectsRemoved++; }
+  });
+  /* हटेको object को collider पनि हटाउने, नत्र अदृश्य भित्ता रहन्छ */
+  collRects=collRects.filter(function(r){
+    return (r.x1-r.x0)>34||(r.z1-r.z0)>34||!onRoad(r.x0,r.x1,r.z0,r.z1);
+  });
+  collCircles=collCircles.filter(function(c){
+    return c.r>9||!onRoad(c.x-c.r,c.x+c.r,c.z-c.r,c.z+c.r);
+  });
+  collGrid=null; collGridCount=-1;
+})();
+
 var mergedMeshes=[];
 /* merge static meshes by material to cut draw calls */
 (function mergeStatic(){
@@ -12421,6 +12567,7 @@ function applyTimeOfDay(){
   sunGlowMat.opacity=.85*(1-t);
   headlightMat.opacity=.85*t;
   lampHeads.forEach(function(m){ m.emissiveIntensity=.55+1.9*t; });
+  nightMats.forEach(function(e){ e.m.emissiveIntensity=e.day+(e.night-e.day)*t; });
   floodMats.forEach(function(m){ m.emissiveIntensity=.25+2.4*t; });
   renderer.toneMappingExposure=1.12-.10*t;
   skyUni.eve.value=t;
