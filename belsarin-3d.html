@@ -7943,6 +7943,22 @@ for(var gi=0;gi<70;gi++){
   tuft.castShadow=false;
 }
 bigSign(0,94.5,0,'तराई','साल वन · धान खेत · नहर','#1f6a3a',6);
+/* Himal · Pahad · Terai in one frame (reference): snow Himal far north,
+   blue-grey middle ridge, green pahad, golden flat Terai with colourful
+   houses in front — all visible together looking north from the Terai. */
+peak(-70,-300,150,105,0x5a6d82,.62); peak(45,-305,165,115,0x52667c,.60); peak(150,-295,135,95,0x5a6d82,.64);
+hill(-120,-168,72,24,0x5d7a72); hill(10,-175,78,26,0x557266); hill(130,-165,70,23,0x5d7a72);
+for(var gi2=0;gi2<26;gi2++){
+  var fx=-96+(gi2%9)*24, fz=126+Math.floor(gi2/9)*13;
+  plane(world,21,11,mat([0xd8c95a,0xc9d86a,0xe3d478,0xb9cc5e][gi2%4],1),fx,0.045,fz,0,-Math.PI/2);
+}
+for(var hi2=0;hi2<22;hi2++){
+  var hx=-92+hi2*8.6+((hi2*7)%3), hz=120+((hi2*11)%22);
+  box(world,3.4,2.6+((hi2*5)%3),3,mat([0xf2e3c8,0xe8a0a0,0xa8c8e8,0xf2d38a,0xc8e0b8][hi2%5],.9),hx,1.5,hz);
+  roof(world,3.9,.9,3.5,M.terra,hx,3.1+((hi2*5)%3),hz);
+}
+bigSign(0,-150,0,'हिमाल','Himal · हिउँ चुचुरा','#2a5a8a',9);
+bigSign(-30,-6,0.5,'पहाड','Pahad · हरियो डाँडा','#3d6a2e',7);
 
 /* forest clusters + far peaks + field patches between towns */
 [[-92,18],[-96,-24],[32,96],[72,94],[126,58],[-92,96],[36,-52],[126,-62],[-40,110],[60,118]].forEach(function(c,ci){
