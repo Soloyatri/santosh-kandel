@@ -5771,6 +5771,7 @@ function goodsCrates(parent,x,z,n,palette){
 
 /* ===== enterable shops: hollow ground floor, counter, buyable goods (NPR) ===== */
 var collRects=[], collCircles=[], houseRects=[], shopItems=[], countryAnimated=[];
+var STADIUM_ZONES=[]; /* stadium plot: भित्र घर/train/tower हुनु हुँदैन */
 function collRect(x0,x1,z0,z1,kind){
   var r={x0:Math.min(x0,x1),x1:Math.max(x0,x1),z0:Math.min(z0,z1),z1:Math.max(z0,z1)};
   collRects.push(r); if(kind==='house') houseRects.push(r); return r;
@@ -6909,6 +6910,7 @@ var floodMats=[];
 var stadSign=new THREE.Mesh(new THREE.PlaneGeometry(22,3.4),
   new THREE.MeshStandardMaterial({map:signTex('लियोराभेन रङ्गशाला','LIORAVEN STADIUM','#123a4d','#f7ead2'),roughness:.7}));
 stadSign.position.set(0,8.6,21.8); stadium.add(stadSign);
+STADIUM_ZONES.push({x:0,z:-112,rx:32,rz:23.5,keep:stadium});
 /* green apron from terrace toward stadium */
 var apron=plane(world,54,34,mat(0x64854e,1),0,-0.04,-76,0,-Math.PI/2);
 apron.receiveShadow=true;
@@ -8190,7 +8192,44 @@ function villageStyle(cx,cz,style,pi){
       sph(g,.24,M.leaf,sd*w/4,1.72,d/2+.2,1.4,.6,.7).castShadow=false;
       sph(g,.08,mat([0xd94f6a,0xf2c230,0xe86a4a][(i+pi)%3],.7),sd*w/4+.25,1.86,d/2+.28).castShadow=false;
     });
+    /* chimney with cooking smoke — real gau ma chulo balchha */
+    if (style!=='desert'&&style!=='island'){
+      box(g,.55,1.5,.55,mat(0xa85a3e,.95),w/4,h+.3+conf.roofH*.55,-d/5);
+      var smk=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTex,
+        transparent:true,opacity:.34,depthWrite:false}));
+      smk.position.set(w/4+.35,h+.3+conf.roofH*.55+1.35,-d/5);
+      smk.scale.set(1.15,1.7,1); g.add(smk);
+    }
+    /* दाउरा थुप्रो घरछेउ */
+    for(var wl=0;wl<3;wl++)
+      cyl(g,.13,.13,1.5,M.woodDark,-w/2-.55,.18+wl*.24,d/5,7).rotation.z=Math.PI/2;
+    /* बगैँचा: बार + तरकारी ड्याङ, ढोकासम्म माटो बाटो */
+    var path=plane(g,1.15,3.4,mat(0xb89a72,1),0,.045,d/2+1.7,0,-Math.PI/2);
+    path.receiveShadow=true;
+    for(var fp=0;fp<4;fp++){
+      cyl(g,.045,.055,.75,M.woodDark,w/2+1.1,.38,-1.5+fp*1.05,6).castShadow=false;
+      cyl(g,.045,.055,.75,M.woodDark,w/2+3.1,.38,-1.5+fp*1.05,6).castShadow=false;
+    }
+    box(g,.06,.08,3.3,M.wood,w/2+1.1,.62,0).castShadow=false;
+    box(g,.06,.08,3.3,M.wood,w/2+3.1,.62,0).castShadow=false;
+    for(var vr=0;vr<3;vr++){
+      box(g,1.7,.16,.5,mat(0x6e5138,1),w/2+2.1,.08,-1.05+vr*1.05).castShadow=false;
+      for(var vp=0;vp<4;vp++)
+        sph(g,.17,vr%2?M.leaf3:M.leaf,w/2+1.55+vp*.38,.3,-1.05+vr*1.05,1,.75,1).castShadow=false;
+    }
     collRectLocal(x,z,ry,-w/2,w/2,-d/2,d/2,'house');
+  });
+  /* लुगा सुकाउने डोरी — real village life, Belsarin कै रङ */
+  [[-8,-3.2],[6.5,3.2]].forEach(function(lp,li){
+    cyl(world,.05,.07,2.3,M.woodDark,cx+lp[0]-2.2,1.15,cz+lp[1],7).castShadow=false;
+    cyl(world,.05,.07,2.3,M.woodDark,cx+lp[0]+2.2,1.15,cz+lp[1],7).castShadow=false;
+    wire(new THREE.Vector3(cx+lp[0]-2.2,2.25,cz+lp[1]),
+         new THREE.Vector3(cx+lp[0]+2.2,2.25,cz+lp[1]),.16);
+    for(var ci2=0;ci2<4;ci2++){
+      var cloth=plane(world,.78,.95,mat([0xd94f6a,0x3a6ea8,0xf2c230,0x3d9b57][(ci2+li+pi)%4],.92),
+        cx+lp[0]-1.55+ci2*1.05,1.72,cz+lp[1]);
+      cloth.material.side=THREE.DoubleSide; cloth.castShadow=false;
+    }
   });
   /* stone walls + flower pots along the lane (stone-village reference) */
   [-3.4,3.4].forEach(function(dz){
@@ -8931,6 +8970,22 @@ COUNTRIES.forEach(function(c,ci){
 /* ================= POSTER DETAIL — देश ठूलो, poster मा जहाँ छ त्यहीँ =================
    Nine poster references अनुसार: राजधानी skyline, बाहिरी बस्ती, रेल घेरा,
    र हरेक देशका landmark हरू poster को दिशा/ठाउँअनुसार। नाम नेपाली + English। */
+/* stadium को आफ्नै plot — राजधानीको एउटा quadrant, buspark को उल्टो।
+   Real world जस्तै: stadium भित्र घर, tower, train केही हुँदैन; वरिपरि
+   plaza, parking, रूख र प्रवेश मात्र। Industry मा railway z+58 बाट
+   जाने भएकाले stadium उल्टो (-45,-45) मा, train भित्र नपरोस्। */
+var STADIUM_SPOTS={forest:[-45,-45],water:[45,45],ai:[45,-45],farm:[-45,-45],
+  industry:[-45,-45],island:[45,-45],art:[45,45],desert:[-45,-45]};
+function stadiumZoneFor(c){
+  if(c.kind==='mountain') return {x:0,z:-112,rx:34,rz:25};
+  var o=STADIUM_SPOTS[c.kind]; if(!o) return null;
+  return {x:c.x+o[0],z:c.z+o[1],rx:34,rz:26};
+}
+function inStadium(x,z,zone,pad){
+  if(!zone) return false;
+  var dx=(x-zone.x)/(zone.rx+(pad||0)), dz=(z-zone.z)/(zone.rz+(pad||0));
+  return dx*dx+dz*dz<1;
+}
 function posterTower(x,z,h,base,trim,ry){
   var rc=roadClear(x,z,11); x=rc[0]; z=rc[1];
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0; world.add(g);
@@ -8963,21 +9018,28 @@ function posterHouse(x,z,ry,pi){
   collRect(x-3.1,x+3.1,z-3.1,z+3.1);
 }
 function posterRail(c){
-  var R=70;
+  var R=70, zone=stadiumZoneFor(c);
   for(var i=0;i<44;i++){
     var a=i/44*Math.PI*2, x=c.x+Math.cos(a)*R, z=c.z+Math.sin(a)*R;
+    /* elevated rail stadium plot बाहिरबाट घुमेर जान्छ, भित्र छिर्दैन */
+    if(inStadium(x,z,zone,3)){
+      var dx=(x-zone.x)/(zone.rx+3), dz=(z-zone.z)/(zone.rz+3);
+      var f=1.04/Math.sqrt(dx*dx+dz*dz);
+      x=zone.x+(x-zone.x)*f; z=zone.z+(z-zone.z)*f;
+    }
     var seg=box(world,10.4,.28,1.7,M.iron,x,3.1,z,-a);
     seg.castShadow=false;
     if(i%4===0) cyl(world,.22,.3,3.1,M.stoneDark,x,1.55,z,8).castShadow=false;
   }
-  /* poster train on the ring */
-  var ta=.72, tx=c.x+Math.cos(ta)*R, tz=c.z+Math.sin(ta)*R;
+  /* poster train on the ring — stadium को उल्टो छेउमा */
+  var ta=zone?Math.atan2(-(zone.z-c.z),-(zone.x-c.x)):.72;
+  var tx=c.x+Math.cos(ta)*R, tz=c.z+Math.sin(ta)*R;
   var tr=new THREE.Group(); tr.position.set(tx,3.55,tz); tr.rotation.y=-ta; world.add(tr);
   for(var k=0;k<3;k++){
     box(tr,7.6,2.2,2.5,mat(k?0xe8eef2:c.hex,.45,.25),-8.2+k*8.2,1.1,0);
     box(tr,7.7,.5,2.56,mat(0x274b5e,.3,.35),-8.2+k*8.2,1.75,0).castShadow=false;
   }
-  bigSign(c.x+52,c.z+58,-.7,'रेलवे','RAILWAY · '+c.cap,c.bg,5.4);
+  bigSign(c.x+(zone&&zone.x>c.x?-52:52),c.z+(zone&&zone.z>c.z?-58:58),-.7,'रेलवे','RAILWAY · '+c.cap,c.bg,5.4);
 }
 function posterDistrict(c,dx,dz,label,sub,type){
   var x=c.x+dx, z=c.z+dz;
@@ -9126,9 +9188,11 @@ function posterCountry(c,ci){
   gate(c.x+152,c.z,-Math.PI/2,c.name+' देश',c.cap+' · राजधानी · NPR',c.bg,17);
   /* capital skyline ring (poster centre) */
   var tall={ai:38,desert:34,industry:30,island:29,water:27,art:23,farm:22,forest:21,mountain:25}[c.kind]||24;
+  var szone=stadiumZoneFor(c);
   for(var i=0;i<14;i++){
     var a=.38+i/14*Math.PI*2, R=50+(i%3)*7;
     var x=c.x+Math.cos(a)*R, z=c.z+Math.sin(a)*R;
+    if(inStadium(x,z,szone,4)) continue; /* stadium plot मा tower होइन */
     posterTower(x,z,tall-((i*7)%13),['#dfe8ec','#f2e3c8','#cfe0ea','#e8d8c8'][i%4],
       ['#33506a','#6b4d2a','#274b5e','#5e3042'][i%4],-a);
   }
@@ -9147,6 +9211,7 @@ function posterCountry(c,ci){
     if(Math.abs(nx-c.x)<42&&Math.abs(nz-c.z)<48) continue;
     if(Math.abs(Math.abs(nx-c.x)-100)<34&&Math.abs(Math.abs(nz-c.z)-100)<38) continue;
     if(Math.abs(nx-c.x)<8||Math.abs(nz-c.z)<8) continue;
+    if(inStadium(nx,nz,szone,2)) continue; /* stadium भित्र रूख पनि होइन */
     if(c.kind==='desert'||c.kind==='island') palm(nx,nz,1.05);
     else if(c.kind==='art'&&i%3===0) sakura(nx,nz,1.05);
     else if(i%3===0) pine(nx,nz,1.3); else tree(nx,nz,1.15,i%4===0);
@@ -10437,6 +10502,37 @@ function luxuryVehicle(kind,color){
    हरियो pitch (stripe, centre circle, goal), big screen, देशको रङ। */
 function footballStadium(c,x,z){
   var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
+  g.userData.isStadium=true;
+  STADIUM_ZONES.push({x:x,z:z,rx:34,rz:26,keep:g});
+  /* आफ्नै plot: paved apron + प्रवेश plaza, घर/train भित्र छैन */
+  var apron=new THREE.Mesh(new THREE.CircleGeometry(1,44),
+    new THREE.MeshStandardMaterial({color:0x9aa39b,roughness:.95}));
+  apron.rotation.x=-Math.PI/2; apron.position.y=.025;
+  apron.scale.set(36.5,28.5,1); apron.receiveShadow=true; g.add(apron);
+  var plaza=box(g,30,.09,7,mat(0xb8b2a4,.95),0,.05,27.5); plaza.castShadow=false;
+  /* parking: bay रेखा + पार्क गरेका गाडी, प्रवेशछेउ */
+  for(var pb=0;pb<9;pb++){
+    var bay=plane(g,.16,5.4,lineMat,-20+pb*5,.07,31.5,0,-Math.PI/2);
+    bay.castShadow=false;
+  }
+  [-15,0,15].forEach(function(px2,pi2){
+    var pc=car(x+px2,z+31.5,0,[0xe8e2d4,0x3a6ea8,0xc93b32][pi2]);
+    pc.userData.stadiumParking=true;
+  });
+  /* टिकट घर प्रवेशमा, bowl बाहिर */
+  [-9,9].forEach(function(tx2){
+    box(g,3.4,2.6,2.6,mat(0xf2e3c8,.9),tx2,1.3,25.6);
+    roof(g,3.9,.8,3.1,M.terra,tx2,2.6,25.6);
+    box(g,2.2,.9,.1,mat(0x274b5e,.4),tx2,1.55,26.95).castShadow=false;
+  });
+  /* वरिपरि रूखको घेरा, plot बाहिर किनारमा */
+  for(var ti=0;ti<14;ti++){
+    var ta2=ti/14*Math.PI*2;
+    if(Math.sin(ta2)>.82) continue; /* प्रवेश खुला */
+    var txx=Math.cos(ta2)*37.5, tzz=Math.sin(ta2)*29.5;
+    cyl(g,.14,.2,2.2,M.woodDark,txx,1.1,tzz,7).castShadow=false;
+    sph(g,1.55,ti%2?M.leaf:M.leaf3,txx,3.3,tzz,1,.92,1).castShadow=false;
+  }
   var hex='#'+new THREE.Color(c.hex).getHexString();
   /* crowd seat texture */
   var seatTex=cachedTex('seats|'+c.cap,function(){
@@ -10525,10 +10621,8 @@ function footballStadium(c,x,z){
   return g;
 }
 (function capitalStadiums(){
-  var spots={forest:[-45,-45],water:[45,45],ai:[45,-45],farm:[-45,-45],
-    industry:[-45,45],island:[45,-45],art:[45,45],desert:[-45,-45]};
   COUNTRIES.forEach(function(c){
-    var o=spots[c.kind]||[45,-45];
+    var o=STADIUM_SPOTS[c.kind]||[45,-45];
     footballStadium(c,c.x+o[0],c.z+o[1]);
   });
 })();
@@ -10680,7 +10774,8 @@ function innovationHub(c,x,z,label,sub,tall){
     {name:c.name,cap:c.cap,x:c.x,z:c.z,bg:c.bg,hex:c.hex,old:d.old,oldSub:d.oldSub,
      neu:c.cap+' '+d.neu,neuSub:d.neuSub,tall:d.tall}); });
   defs.forEach(function(d,i){
-    innovationHub(d,d.x+74,d.z-38,d.neu,d.neuSub+' · NPR',d.tall);
+    var ioff=(d.name==='Novia'||d.name==='Ocelia')?[86,-26]:[74,-38];
+    innovationHub(d,d.x+ioff[0],d.z+ioff[1],d.neu,d.neuSub+' · NPR',d.tall);
     heritageSite(d,d.x-74,d.z+38,d.old,d.oldSub+' · '+d.name,i*3+1);
   });
 })();
@@ -11968,6 +12063,87 @@ var roadObjectsRemoved=0;
   });
   collCircles=collCircles.filter(function(c){
     return c.r>9||!onRoad(c.x-c.r,c.x+c.r,c.z-c.r,c.z+c.r);
+  });
+  collGrid=null; collGridCount=-1;
+})();
+
+/* ===== stadium plot सफा गर्ने =====
+   Real world मा stadium को आफ्नै plot हुन्छ: भित्र घर, tower, train,
+   रूख केही हुँदैन। माथिका source fix पछि पनि केही परेको भए, सानो
+   घर/रूख plot बाहिर सारिन्छ, फैलिएको group को भित्रको mesh मात्र हट्छ।
+   मान्छे, चलिरहेको गाडी/रेल र stadium आफै रहन्छ। */
+var stadiumObjectsMoved=0, stadiumObjectsRemoved=0;
+(function clearStadiums(){
+  if(!STADIUM_ZONES.length) return;
+  var keep=new Set([bus,drone,cabin,cyclist,kite,kiteLine,flagMesh,orvenFlag,stream,ripple,bellPivot,swingGroup,merryGo,duckGroup]);
+  STADIUM_ZONES.forEach(function(zn){ if(zn.keep) keep.add(zn.keep); });
+  birds.forEach(function(b){ keep.add(b.g); });
+  countryAnimated.forEach(function(o){ keep.add(o); });
+  walkers.forEach(function(w){ keep.add(w.g); });
+  standers.forEach(function(st){ keep.add(st.g); });
+  clouds.forEach(function(cl){ keep.add(cl); });
+  flames.forEach(function(f){ keep.add(f); });
+  traffic.forEach(function(v){ keep.add(v.g); });
+  trains.forEach(function(tr){ keep.add(tr.g); });
+  function zoneAt(x,z){
+    for(var i=0;i<STADIUM_ZONES.length;i++){
+      var zn=STADIUM_ZONES[i];
+      var dx=(x-zn.x)/zn.rx, dz=(z-zn.z)/zn.rz;
+      if(dx*dx+dz*dz<1) return zn;
+    }
+    return null;
+  }
+  world.updateMatrixWorld(true);
+  var badByRoot=new Map();
+  world.traverse(function(obj){
+    if(!obj.isMesh||obj.isInstancedMesh) return;
+    var root=obj, q=obj;
+    while(q&&q.parent&&q.parent!==world){ q=q.parent; }
+    root=q||obj;
+    q=obj;
+    while(q){ if(keep.has(q)||q.userData.stadiumParking) return; q=q.parent; }
+    if(!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    var bb=obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld);
+    var sy=bb.max.y-bb.min.y, sx=bb.max.x-bb.min.x, sz=bb.max.z-bb.min.z;
+    if(sy<0.5) return;                 /* जमिन, बाटो, plaza सतह */
+    if(sx>70||sz>70) return;           /* ठूलो ground slab / पहाड */
+    var cx=(bb.min.x+bb.max.x)/2, cz=(bb.min.z+bb.max.z)/2;
+    var zn=zoneAt(cx,cz);
+    if(zn){
+      if(!badByRoot.has(root)) badByRoot.set(root,{zone:zn,meshes:[]});
+      badByRoot.get(root).meshes.push(obj);
+    }
+  });
+  badByRoot.forEach(function(info,root){
+    var rb=new THREE.Box3(), count=0;
+    root.traverse(function(o){ if(o.isMesh){ count++;
+      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      rb.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); }});
+    var rw=rb.max.x-rb.min.x, rd=rb.max.z-rb.min.z;
+    var cx=(rb.min.x+rb.max.x)/2, cz=(rb.min.z+rb.max.z)/2;
+    var zn=info.zone;
+    if(rw<=16&&rd<=16&&root!==world){
+      /* घर/रूख/tower: नहटाई stadium plot बाहिर सार्ने */
+      var dx=cx-zn.x, dz=cz-zn.z;
+      if(Math.abs(dx)<.01&&Math.abs(dz)<.01){ dx=1; dz=1; }
+      var ex=dx/(zn.rx+5), ez=dz/(zn.rz+5);
+      var f=1.03/Math.sqrt(ex*ex+ez*ez);
+      root.position.x+=(zn.x+dx*f)-cx;
+      root.position.z+=(zn.z+dz*f)-cz;
+      stadiumObjectsMoved++;
+    } else {
+      /* फैलिएको group: stadium भित्रको mesh मात्र हटाउने */
+      info.meshes.forEach(function(m){
+        if(m.parent){ m.parent.remove(m); stadiumObjectsRemoved++; }
+      });
+    }
+  });
+  /* सरेको/हटेको object को collider पनि सफा, अदृश्य भित्ता नरहोस् */
+  collRects=collRects.filter(function(r){
+    return !zoneAt((r.x0+r.x1)/2,(r.z0+r.z1)/2);
+  });
+  collCircles=collCircles.filter(function(c){
+    return c.r>20||!zoneAt(c.x,c.z);
   });
   collGrid=null; collGridCount=-1;
 })();
