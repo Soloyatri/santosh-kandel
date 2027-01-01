@@ -9303,6 +9303,62 @@ function addVehicle(g,route,opts){
   placeVehicle(v,0,0);
   return v;
 }
+
+/* ---------- गाडी-गाडी collision: oriented box (OBB) ----------
+   हरेक गाडीको body लाई घुमेको आयत मानिन्छ। दुई गाडीको body
+   overlap हुन्छ कि हुँदैन SAT बाट जाँचिन्छ — अगाडि, छेउ, पछाडि,
+   intersection, उल्टो दिशा सबैमा काम गर्छ। */
+function vehDims(veh){
+  return {hl:(veh.len||4.3)/2,
+          hw:Math.min(1.32,Math.max(.42,(veh.pushR||1.8)*.53))};
+}
+/* returns null, or {depth,px,pz} = push A out of B by (px,pz) */
+function obbHit(ax,az,ayaw,ad,bx,bz,byaw,bd,margin){
+  var dx=bx-ax, dz=bz-az;
+  var rr=ad.hl+bd.hl+margin;
+  if (dx*dx+dz*dz>rr*rr) return null;
+  var afx=Math.sin(ayaw),afz=Math.cos(ayaw),arx=Math.cos(ayaw),arz=-Math.sin(ayaw);
+  var bfx=Math.sin(byaw),bfz=Math.cos(byaw),brx=Math.cos(byaw),brz=-Math.sin(byaw);
+  var axes=[[afx,afz],[arx,arz],[bfx,bfz],[brx,brz]];
+  var best=1e9,bpx=0,bpz=0;
+  for(var i=0;i<4;i++){
+    var ux=axes[i][0],uz=axes[i][1];
+    var ra=ad.hl*Math.abs(afx*ux+afz*uz)+ad.hw*Math.abs(arx*ux+arz*uz);
+    var rb=bd.hl*Math.abs(bfx*ux+bfz*uz)+bd.hw*Math.abs(brx*ux+brz*uz);
+    var dist=dx*ux+dz*uz;
+    var overlap=ra+rb+(margin||0)-Math.abs(dist);
+    if (overlap<=0) return null;
+    if (overlap<best){ best=overlap;
+      var sign=dist>=0?1:-1;
+      bpx=-sign*ux*overlap; bpz=-sign*uz*overlap; }
+  }
+  return {depth:best,px:bpx,pz:bpz};
+}
+function routePose(route,s){
+  var p=route.curve.getPointAt(routeU(route,s));
+  var tan=route.curve.getTangentAt(routeU(route,s));
+  return {x:p.x,z:p.z,yaw:Math.atan2(tan.x,tan.z)};
+}
+/* candidate pose मा अर्को गाडीसँग ठोक्किन्छ? ठोक्किने भए त्यो गाडी फर्काउँछ */
+function trafficBlockedAt(v,pose,margin){
+  var vd=vehDims(v.veh);
+  for(var j=0;j<traffic.length;j++){
+    var o=traffic[j]; if (o===v) continue;
+    var od=vehDims(o.veh);
+    if (obbHit(pose.x,pose.z,pose.yaw,vd,
+               o.g.position.x,o.g.position.z,o.g.rotation.y,od,margin))
+      return o;
+  }
+  /* आफै चलाउने / पार्क गरेको luxury गाडी पनि obstacle हो */
+  if (typeof drive!=='undefined'&&drive&&drive.car){
+    var dd=vehDims(drive.car.userData.vehicle);
+    if (obbHit(pose.x,pose.z,pose.yaw,vd,
+               drive.x,drive.z,drive.heading,dd,margin))
+      return {speed:drive.on?drive.speed:0,driveCar:true};
+  }
+  return null;
+}
+
 function placeVehicle(v,dt,t){
   var route=v.route;
   var p=route.curve.getPointAt(routeU(route,v.s));
@@ -9371,19 +9427,59 @@ function updateTraffic(dt,t){
       }
     }
     if (v.dwellT>0){ v.dwellT-=dt; target=0; }
-    /* queue behind slower traffic, whatever route it is on */
+    /* queue behind slower traffic, whatever route it is on.
+       गाडी-गाडी: अगाडिको गाडीअनुसार brake — gap घट्दै जाँदा speed
+       अगाडिको गाडीको speed भन्दा माथि जान पाउँदैन, त्यसैले पछाडिबाट
+       ठोक्किँदैन। उल्टो दिशाबाट आउने गाडीलाई आफ्नो lane मा नआएसम्म
+       छोडिन्छ; intersection मा छेउबाट आउनेलाई पनि yield गरिन्छ। */
     var fx=Math.sin(v.g.rotation.y), fz=Math.cos(v.g.rotation.y);
     var rx=Math.cos(v.g.rotation.y), rz=-Math.sin(v.g.rotation.y);
+    v.carAhead=false;
     for(j=0;j<traffic.length;j++){
       if (j===i) continue;
       o=traffic[j];
       var dx=o.g.position.x-v.g.position.x, dz=o.g.position.z-v.g.position.z;
-      if (dx*dx+dz*dz>1600) continue;
+      if (dx*dx+dz*dz>2500) continue;
       var lon=dx*fx+dz*fz, lat=dx*rx+dz*rz;
-      if (lon<=0||Math.abs(lat)>1.7) continue;
-      var desired=(v.veh.len+o.veh.len)/2+2.1+v.speed*.65;
-      if (lon<desired)
-        target=Math.min(target,Math.max(0,o.speed+(lon-desired)*.85));
+      var ofx=Math.sin(o.g.rotation.y), ofz=Math.cos(o.g.rotation.y);
+      var headingDot=fx*ofx+fz*ofz;
+      var halfSum=(v.veh.len+o.veh.len)/2;
+      if (lon>0&&Math.abs(lat)<1.85&&!(headingDot<-.55&&Math.abs(lat)>1.05)){
+        /* same lane ahead (or head-on in the same lane): follow / stop */
+        var gap=lon-halfSum;
+        var safeGap=1.5+v.speed*.55;
+        if (gap<safeGap+9){
+          v.carAhead=true;
+          target=Math.min(target,Math.max(0,
+            o.speed+(gap-safeGap)*1.25));
+        }
+      } else if (headingDot>-.55&&lon>-2&&lon<halfSum+7&&Math.abs(lat)<4.6){
+        /* crossing traffic near an intersection: yield before entering */
+        var poseAhead=routePose(v.route,v.s+2.2+v.speed*.8);
+        if (obbHit(poseAhead.x,poseAhead.z,poseAhead.yaw,vehDims(v.veh),
+                   o.g.position.x,o.g.position.z,o.g.rotation.y,
+                   vehDims(o.veh),.55)){
+          v.carAhead=true;
+          target=Math.min(target,Math.max(0,(lon-halfSum-1.2)*.9));
+        }
+      }
+    }
+    /* आफै चलाउने / पार्क गरेको गाडी अगाडि भए पनि queue मा बस्ने */
+    if (typeof drive!=='undefined'&&drive&&drive.car){
+      var ddx=drive.x-v.g.position.x, ddz=drive.z-v.g.position.z;
+      if (ddx*ddx+ddz*ddz<2500){
+        var dlon=ddx*fx+ddz*fz, dlat=ddx*rx+ddz*rz;
+        var dHalf=(v.veh.len+(drive.car.userData.vehicle.len||4.6))/2;
+        if (dlon>0&&Math.abs(dlat)<1.95){
+          var dgap=dlon-dHalf, dsafe=1.5+v.speed*.55;
+          if (dgap<dsafe+9){
+            v.carAhead=true;
+            var dSpeed=drive.on?Math.max(0,drive.speed*
+              (fx*Math.sin(drive.heading)+fz*Math.cos(drive.heading))):0;
+            target=Math.min(target,Math.max(0,dSpeed+(dgap-dsafe)*1.25));
+          }
+        }
+      }
     }
     /* stop for the walker, and for people crossing the lane */
     var pdx=player.pos.x-v.g.position.x, pdz=player.pos.z-v.g.position.z;
@@ -9415,7 +9511,45 @@ function updateTraffic(dt,t){
     var dv=THREE.MathUtils.clamp(v.target-v.speed,-v.brake*dt,v.accel*dt);
     v.speed=Math.max(0,v.speed+dv);
     if (v.dwellT>0) v.speed=0;
-    v.s=(v.s+v.speed*dt)%v.route.len;
+    /* HARD गाडी-गाडी collision रोक: सानो substep मा अगाडि बढ्ने,
+       अर्को गाडीको body सँग overlap हुने candidate pose मा नजाने।
+       Brake logic ले जे गरे पनि गाडी एक-अर्काभित्र छिर्न पाउँदैन।
+       पहिल्यै overlap भएको भए बाहिर निस्किने movement मात्र allow। */
+    var remaining=v.speed*dt, guard=0;
+    while(remaining>0.001&&guard<14){
+      guard++;
+      var step=Math.min(remaining,.45);
+      var candS=(v.s+step)%v.route.len;
+      var cand=routePose(v.route,candS);
+      var blocker=trafficBlockedAt(v,cand,.3);
+      if (blocker){
+        var cur=trafficBlockedAt(v,
+          {x:v.g.position.x,z:v.g.position.z,yaw:v.g.rotation.y},.3);
+        if (!cur){
+          /* ठोक्किने ठाउँमा नपुगी रोकिने; अगाडिको गाडीभन्दा छिटो होइन */
+          v.speed=Math.min(v.speed,Math.max(0,blocker.speed||0));
+          v.braking=true; v.carAhead=true;
+          break;
+        }
+        /* already overlapping the safety margin: only move if escaping */
+        var vd2=vehDims(v.veh);
+        var candHit=blocker.driveCar?null:obbHit(cand.x,cand.z,cand.yaw,vd2,
+          blocker.g.position.x,blocker.g.position.z,blocker.g.rotation.y,
+          vehDims(blocker.veh),.3);
+        var curHit=blocker.driveCar?null:obbHit(v.g.position.x,v.g.position.z,
+          v.g.rotation.y,vd2,blocker.g.position.x,blocker.g.position.z,
+          blocker.g.rotation.y,vehDims(blocker.veh),.3);
+        if (!candHit||!curHit||candHit.depth>=curHit.depth-.01){
+          v.speed=Math.min(v.speed,Math.max(0,blocker.speed||0));
+          v.braking=true; v.carAhead=true;
+          break;
+        }
+      }
+      v.s=candS; remaining-=step;
+      /* place immediately so the next vehicle sees the new position */
+      var np=routePose(v.route,v.s);
+      v.g.position.x=np.x; v.g.position.z=np.z; v.g.rotation.y=np.yaw;
+    }
     placeVehicle(v,dt,t);
   }
 }
@@ -12747,14 +12881,33 @@ function updateDrive(dt,moveF,moveS){
         drive.car.userData.vehicle.len||4.6,2.3)){
       drive.x=dpos.x; drive.z=dpos.z; drive.speed*=.35;
     }
+    /* HARD गाडी-गाडी collision: traffic गाडीको body भित्र छिर्नै नपाउने।
+       अगाडि, छेउ, पछाडि (reverse) — जताबाट आए पनि बाहिर धकेलिन्छ
+       र speed काटिन्छ, त्यसैले अर्को गाडी छेडेर जान मिल्दैन। */
+    var ddims=vehDims(drive.car.userData.vehicle);
+    for(var ti2=0;ti2<traffic.length;ti2++){
+      var o2=traffic[ti2];
+      var hit=obbHit(drive.x,drive.z,drive.heading,ddims,
+        o2.g.position.x,o2.g.position.z,o2.g.rotation.y,
+        vehDims(o2.veh),.18);
+      if(hit){
+        drive.x+=hit.px; drive.z+=hit.pz;
+        /* अगाडिको गाडीभन्दा छिटो भए त्यसकै speed मा झार्ने */
+        var rel=drive.speed-(o2.speed||0)*
+          Math.cos(drive.heading-o2.g.rotation.y);
+        if(rel>0) drive.speed=Math.max(0,drive.speed-rel*.92);
+        else drive.speed*=.4;
+      }
+    }
   }
-  /* queue / stop behind traffic */
+  /* queue / stop behind traffic (brake lights + smooth following) */
   var fx=Math.sin(drive.heading),fz=Math.cos(drive.heading);
   for(var ti=0;ti<traffic.length;ti++){
     var o=traffic[ti],dx=o.g.position.x-drive.x,dz=o.g.position.z-drive.z;
     var lon=dx*fx+dz*fz,lat=dx*fz-dz*fx;
-    if(lon>0&&lon<9&&Math.abs(lat)<2&&drive.speed>o.speed)
-      drive.speed=Math.max(o.speed,drive.speed-14*dt);
+    var gapD=lon-(drive.car.userData.vehicle.len+o.veh.len)/2;
+    if(lon>0&&Math.abs(lat)<2&&gapD<3.2+Math.abs(drive.speed)*.55&&drive.speed>o.speed)
+      drive.speed=Math.max(o.speed,drive.speed-16*dt);
   }
   var veh=drive.car.userData.vehicle;
   drive.car.position.set(drive.x,Math.sin(elapsed*22)*.008*Math.min(1,Math.abs(drive.speed)/10),drive.z);
