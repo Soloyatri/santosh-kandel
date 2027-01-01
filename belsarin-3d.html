@@ -133,6 +133,7 @@
 #camPanel.closed .grid{display:none}
 #camPanel.closed h3{margin-bottom:0}
 @media (max-width:480px){#camPanel{width:156px;top:calc(68px + env(safe-area-inset-top,0px))}.cambtn{font-size:12px;min-height:40px}}
+@media (max-width:700px){ .plate,.tbtn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(13,20,32,.88)} }
 </style>
 </head>
 <body>
@@ -4905,6 +4906,7 @@ function belsarinInit(){
 "use strict";
 var errBox = document.getElementById('errBox');
 window.addEventListener('error', function(e){
+  if (window.__belsarinStarted) return; /* scene चलिसकेपछि सानो error ले पूरै screen नढाक्ने */
   errBox.style.display='block';
   errBox.textContent = 'केही मिलेन: ' + (e.message||'error') + ' — पेज फेरि खोल्नुहोस्।';
 });
@@ -4918,10 +4920,13 @@ try{
   var tgl=tc.getContext('webgl2')||tc.getContext('webgl');
   var dbg0=tgl&&tgl.getExtension('WEBGL_debug_renderer_info');
   if (dbg0) softwareGL=/swiftshader|llvmpipe|software/i.test(String(tgl.getParameter(dbg0.UNMASKED_RENDERER_WEBGL)));
+  var lose0=tgl&&tgl.getExtension('WEBGL_lose_context'); if(lose0) lose0.loseContext();
 }catch(e){}
 var mobileLight = window.innerWidth<700 || (navigator.deviceMemory && navigator.deviceMemory<=4);
-var renderer = new THREE.WebGLRenderer({antialias:!softwareGL && !mobileLight, powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, mobileLight?1:1.3));
+var renderer;
+try{ renderer = new THREE.WebGLRenderer({antialias:!softwareGL && !mobileLight, powerPreference:mobileLight?'default':'high-performance'}); }
+catch(e1){ renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:'default', failIfMajorPerformanceCaveat:false}); }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, mobileLight?0.85:1.3));
 renderer.setSize(window.innerWidth, window.innerHeight);
 var lowPower=false;
 try{
@@ -4978,6 +4983,7 @@ scene.add(sky);
 
 /* ---------- canvas texture helpers ---------- */
 function makeTex(w,h,draw,repeat){
+  if (mobileLight && w>220){ w=Math.round(w*.55); h=Math.round(h*.55); }
   var c=document.createElement('canvas'); c.width=w; c.height=h;
   draw(c.getContext('2d'), w, h);
   var t=new THREE.CanvasTexture(c);
@@ -8670,6 +8676,7 @@ function posterTower(x,z,h,base,trim,ry){
   return g;
 }
 function posterHouse(x,z,ry,pi){
+  pi=Math.abs(Math.round(pi||0));
   var p=housePalettes[pi%housePalettes.length];
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; world.add(g);
   var h=4.6+(pi%3)*1.1;
@@ -9745,6 +9752,7 @@ function updateFlags(t){
 var mergedMeshes=[];
 /* merge static meshes by material to cut draw calls */
 (function mergeStatic(){
+  if (mobileLight) return; /* mobile: merge नगरी छिटो खोल्ने, culling ले टाढाको लुकाउँछ */
   if (!THREE.BufferGeometryUtils || !THREE.BufferGeometryUtils.mergeGeometries) return;
   var animated=new Set([bus,drone,cabin,cyclist,kite,kiteLine,flagMesh,orvenFlag,stream,ripple,bellPivot,swingGroup,merryGo,duckGroup]);
   birds.forEach(function(b){ animated.add(b.g); });
@@ -9765,16 +9773,15 @@ var mergedMeshes=[];
     if (!m || Array.isArray(m) || !(m.isMeshStandardMaterial||m.isMeshBasicMaterial)) return;
     if (dynamicMats.has(m)) return;
     var wp=new THREE.Vector3(); obj.getWorldPosition(wp);
-    var zone=Math.floor(wp.z/28)+'_'+Math.floor(wp.x/28);
+    var zone=Math.floor(wp.z/56)+'_'+Math.floor(wp.x/56);
     var key=[m.color?m.color.getHexString():'-',m.roughness||0,m.metalness||0,
       m.emissive?m.emissive.getHexString():'-',m.emissiveIntensity,
       m.map?m.map.uuid:'-',m.side,m.transparent?1:0,m.opacity,
       m.vertexColors?1:0,m.flatShading?1:0,
-      obj.castShadow?1:0,obj.receiveShadow?1:0,zone].join('|');
+      obj.castShadow?1:0,obj.receiveShadow?1:0,zone,obj.geometry.index?1:0].join('|');
     obj.userData.mk=key;
     if (!groups[key]){ groups[key]={material:m,geos:[],cast:obj.castShadow,receive:obj.receiveShadow}; order.push(key); }
     var geo=obj.geometry.clone();
-    if (geo.index) geo=geo.toNonIndexed();
     var keep={position:1,normal:1,uv:1};
     if (m.vertexColors) keep.color=1;
     Object.keys(geo.attributes).forEach(function(name){
@@ -10558,6 +10565,10 @@ window.addEventListener('keydown',function(e){
 });
 
 function animate(){
+  requestAnimationFrame(animate);
+  try{ animateFrame(); }catch(e){ if(window.console) console.warn('frame',e); }
+}
+function animateFrame(){
   frameNo++;
   var now=performance.now();
   if (softwareGL && now-(animate._lastRender||0)<55){ requestAnimationFrame(animate); return; }
@@ -10797,13 +10808,7 @@ function animate(){
   windmills.forEach(function(w){ w.rotation.z+=dt*(reduced?0:.9); });
   falls.forEach(function(f){ f.offset.y-=dt*1.4; });
   if (frameNo%14===0) drawMinimap();
-  if (frameNo%24===0){
-    var cullDist=softwareGL?160:240;
-    for(var mi2=0;mi2<mergedMeshes.length;mi2++){
-      var mm=mergedMeshes[mi2], bs2=mm.geometry.boundingSphere;
-      mm.visible=!bs2 || Math.hypot(bs2.center.x-player.pos.x,bs2.center.z-player.pos.z) < cullDist+bs2.radius;
-    }
-  }
+  if (frameNo%24===0) cullStatic();
   /* water sound by distance */
   if (audio&&soundOn&&waterGain){
     var dd=Math.hypot(player.pos.x,player.pos.z-27);
@@ -10820,12 +10825,45 @@ function animate(){
   sun.target.position.set(sunSnapX,0,sunSnapZ);
   sun.position.set(sunSnapX+70-115*eveT,80-28*eveT,sunSnapZ+25-55*eveT);
   renderer.render(scene,camera);
-  requestAnimationFrame(animate);
+}
+/* टाढाका static object लुकाउने — mobile मा पहिलो frame मै सबै GPU मा नहाल्ने */
+var staticCull=null;
+function cullStatic(){
+  if (!staticCull){
+    staticCull=[];
+    var animRoots=new Set([bus,drone,cabin,cyclist,kite,kiteLine,flagMesh,orvenFlag,stream,ripple,bellPivot,swingGroup,merryGo,duckGroup]);
+    birds.forEach(function(b){ animRoots.add(b.g); });
+    countryAnimated.forEach(function(o){ animRoots.add(o); });
+    walkers.forEach(function(w){ animRoots.add(w.g); });
+    standers.forEach(function(s2){ animRoots.add(s2.g); });
+    clouds.forEach(function(c2){ animRoots.add(c2); });
+    flames.forEach(function(f2){ animRoots.add(f2); });
+    robots.forEach(function(r2){ animRoots.add(r2.g); });
+    world.updateMatrixWorld(true);
+    var wp=new THREE.Vector3();
+    world.traverse(function(obj){
+      if (!obj.isMesh && !obj.isSprite) return;
+      var q=obj; while(q){ if (animRoots.has(q)) return; q=q.parent; }
+      obj.getWorldPosition(wp);
+      var rad=6;
+      if (obj.geometry){ if(!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+        if (obj.geometry.boundingSphere) rad=Math.min(90,obj.geometry.boundingSphere.radius); }
+      staticCull.push({o:obj,x:wp.x,z:wp.z,r:rad});
+    });
+  }
+  var cd=(softwareGL?140:(mobileLight?145:240)) + (camCur?camCur.h*1.1:0);
+  for(var i=0;i<staticCull.length;i++){
+    var it=staticCull[i];
+    var dx=it.x-player.pos.x, dz=it.z-player.pos.z, lim=cd+it.r;
+    it.o.visible=(dx*dx+dz*dz)<lim*lim;
+  }
 }
 applyTimeOfDay();
 updateZone();
 drawMinimap();
+cullStatic();
 animate();
+window.__belsarinStarted=true;
 
 window.addEventListener('resize',function(){
   camera.aspect=window.innerWidth/window.innerHeight;
@@ -10851,7 +10889,7 @@ setTimeout(function(){
   if(l && l.style.display!=='none'){
     l.innerHTML='<b>BELSARIN खुल्दैछ…</b><span>ढिलो भयो भने थिच्नुहोस्</span><a href="'+location.pathname+'?v='+Date.now()+'" style="background:#c9762e;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:800">फेरि खोल्नुहोस्</a>';
   }
-},12000);
+},30000);
 </script>
 <a href="/" style="position:fixed;left:10px;bottom:10px;z-index:9999;background:#123a4d;color:#fff;padding:10px 14px;border-radius:20px;text-decoration:none;font-family:sans-serif">← Website</a></body>
 </html>
