@@ -9632,6 +9632,201 @@ function sportsCar(x,z,ry,color,y){
     cap:'समुद्र पहाडी बाटो — एकतिर हरियो पहाड, अर्कोतिर समुद्र। Belsarin का आफ्नै Vayra GT sports car घुमाउरो किनारा बाटोमा कुद्छन्।'});
 })();
 
+
+/* ---------- विश्व गाडी feeling — Belsarin आफ्नै version, logo छैन ----------
+   Land Cruiser / Range Rover / BMW / Lamborghini / Maextro / Tesla आदि
+   real गाडीको आकार-स्वभाव deep analysis गरेर Belsarin कै नाम/design मा:
+   Himal Yatra, Rajmahal, Aevis Tourer X, Agni, Chandrama S9, Bijuli Y,
+   Zeliya Star, Vayra E-GT, Aevis Allroad, Kisan Pickup. */
+function luxuryVehicle(kind,color){
+  var cfg={
+    himal:    {L:5.0,W:1.98,H:1.95,wb:2.85,wr:.42,boxy:1,rack:1,spare:1},
+    rajmahal: {L:5.25,W:2.02,H:1.87,wb:3.2,wr:.42,float:1},
+    tourer:   {L:5.18,W:2.0,H:1.84,wb:3.1,wr:.41,twin:1,rack:1},
+    agni:     {L:5.11,W:2.02,H:1.64,wb:3.0,wr:.42,wedge:1},
+    chandrama:{L:5.48,W:2.0,H:1.54,wb:3.37,wr:.4,twotone:1,disc:1,star:1},
+    bijuli:   {L:4.78,W:1.94,H:1.63,wb:2.9,wr:.39,ev:1,disc:1},
+    zeliya:   {L:5.3,W:1.95,H:1.51,wb:3.2,wr:.39,aero:1},
+    vayraegt: {L:4.97,W:1.97,H:1.39,wb:2.9,wr:.39,gt:1},
+    allroad:  {L:4.95,W:1.94,H:1.5,wb:2.93,wr:.39,wagon:1,rack:1},
+    kisan:    {L:5.32,W:1.9,H:1.82,wb:3.09,wr:.42,pickup:1}
+  }[kind];
+  var g=new THREE.Group(); world.add(g);
+  contactShadow(g,0,0,cfg.L*.52).scale.set(cfg.W/2.6,1,1);
+  var body=mat(color,.24,.5), dark=mat(0x161a1f,.5,.3),
+      chrome=mat(0xd8dee2,.18,.9),
+      glass=new THREE.MeshStandardMaterial({color:0x14262f,roughness:.12,metalness:.6});
+  var hl=cfg.L/2, hw=cfg.W/2, belt=cfg.H*.58;
+  /* lower body + shoulder */
+  box(g,cfg.W,belt-.18,cfg.L,body,0,(belt+.18)/2,0);
+  box(g,cfg.W+.04,.16,cfg.L-.3,body,0,belt-.02,0);
+  box(g,cfg.W-.06,.3,.24,dark,0,.34,hl-.02);            /* front bumper */
+  box(g,cfg.W-.06,.3,.24,dark,0,.34,-hl+.02);           /* rear bumper */
+  if(cfg.wedge||cfg.gt){                                 /* sloping nose */
+    var nose=box(g,cfg.W-.14,.3,1.5,body,0,belt-.18,hl-.75); nose.rotation.x=.16;
+  }
+  /* cabin */
+  var cabL=cfg.pickup?1.9:(cfg.wagon?3.1:(cfg.boxy?3.3:2.9));
+  var cabZ=cfg.pickup?hl-1.55:(cfg.boxy?-.25:-.35);
+  var cabH=cfg.H-belt;
+  if(cfg.boxy||cfg.float||cfg.pickup||cfg.wagon){
+    box(g,cfg.W-.16,cabH,cabL,glass,0,belt+cabH/2,cabZ);
+    box(g,cfg.W-.08,.1,cabL+.12,cfg.float?dark:body,0,cfg.H-.03,cabZ); /* roof */
+    [-1,1].forEach(function(s){ /* pillars */
+      box(g,.09,cabH,.12,cfg.float?dark:body,s*(hw-.1),belt+cabH/2,cabZ+cabL/2-.06);
+      box(g,.09,cabH,.14,cfg.float?dark:body,s*(hw-.1),belt+cabH/2,cabZ-cabL/2+.07);
+      box(g,.07,cabH,.1,dark,s*(hw-.09),belt+cabH/2,cabZ+.25).castShadow=false;
+    });
+  } else { /* sleek teardrop cabin: sedan / coupe / EV */
+    var cab=sph(g,1,glass,0,belt+cabH*.32,cabZ,hw-.08,cabH*.78,cabL/2);
+    cab.castShadow=true;
+    if(cfg.twotone) box(g,cfg.W+.02,.34,cfg.L-.5,dark,0,belt+.12,-.1).castShadow=false;
+    if(!cfg.ev) sph(g,1,body,0,cfg.H-.16,cabZ-.15,hw-.22,.16,cabL/2-.45).castShadow=false;
+  }
+  if(cfg.pickup){ /* open bed, roll bar, crates */
+    box(g,cfg.W-.2,.1,1.9,dark,0,belt-.05,-hl+1.05);
+    [-1,1].forEach(function(s){
+      box(g,.08,.75,1.9,body,s*(hw-.06),belt+.32,-hl+1.05);
+      var rb=cyl(g,.05,.05,1.05,chrome,s*(hw-.22),belt+.55,-hl+1.95,8); rb.rotation.x=.25;
+    });
+    box(g,cfg.W-.4,.08,.08,chrome,0,belt+1.02,-hl+1.82);
+    box(g,.95,.55,.8,M.wood,-.4,belt+.3,-hl+.75); box(g,.8,.45,.7,M.wood,.45,belt+.25,-hl+1.25);
+  }
+  /* grille / face — हरेकको आफ्नै, logo छैन */
+  if(cfg.ev){ box(g,1.15,.07,.06,chrome,0,belt-.22,hl+.1).castShadow=false; }
+  else if(cfg.twin){ [-1,1].forEach(function(s){
+    box(g,.42,.62,.08,dark,s*.27,belt-.28,hl+.08);
+    box(g,.46,.66,.04,chrome,s*.27,belt-.28,hl+.05).castShadow=false;
+    for(var gi=0;gi<4;gi++) box(g,.05,.54,.03,chrome,s*.27-.14+gi*.09,belt-.28,hl+.13).castShadow=false;
+  });}
+  else if(cfg.star){ /* chrome waterfall, आफ्नै */
+    box(g,1.3,.66,.07,dark,0,belt-.3,hl+.08);
+    for(var gj=0;gj<9;gj++) box(g,.045,.6,.03,chrome,-.56+gj*.14,belt-.3,hl+.13).castShadow=false;
+    box(g,1.36,.07,.05,chrome,0,belt+.05,hl+.1).castShadow=false;
+  }
+  else if(cfg.wedge){ [-1,1].forEach(function(s){
+    var intake=box(g,.62,.4,.1,dark,s*.58,.42,hl+.06); intake.rotation.z=s*.18;
+  }); box(g,.8,.16,.08,dark,0,.36,hl+.08); }
+  else { box(g,1.25,.42,.07,dark,0,belt-.32,hl+.08);
+    for(var gk=0;gk<3;gk++) box(g,1.15,.05,.03,chrome,0,belt-.44+gk*.13,hl+.13).castShadow=false; }
+  /* lights */
+  var brakeMat=new THREE.MeshStandardMaterial({color:0xd92b20,emissive:0xa81208,emissiveIntensity:.7,roughness:.3});
+  var indL=[],indR=[];
+  [-1,1].forEach(function(s){
+    var hlMat=new THREE.MeshStandardMaterial({color:0xfff6d8,emissive:0xffe9a8,emissiveIntensity:1,roughness:.25});
+    if(cfg.wedge){ var yh=box(g,.5,.11,.07,hlMat,s*.62,belt-.12,hl+.09); yh.rotation.z=s*.35; yh.castShadow=false;
+      var yh2=box(g,.34,.1,.07,hlMat,s*.7,belt-.3,hl+.09); yh2.rotation.z=-s*.5; yh2.castShadow=false; }
+    else if(cfg.star){ for(var si=0;si<5;si++)
+      sph(g,.045,hlMat,s*(.52+ (si%3)*.14),belt-.14-Math.floor(si/3)*.14,hl+.12).castShadow=false;
+      box(g,.55,.06,.05,hlMat,s*.62,belt-.02,hl+.1).castShadow=false; }
+    else box(g,.52,cfg.boxy?.22:.13,.07,hlMat,s*.64,belt-.16,hl+.09).castShadow=false;
+    glow(g,s*.64,belt-.16,hl+.35,1.1,headlightMat);
+    var indMat=new THREE.MeshStandardMaterial({color:0xf28c28,emissive:0xc95e10,emissiveIntensity:.15,roughness:.4});
+    box(g,.18,.1,.06,indMat,s*(hw-.08),belt-.16,hl+.08).castShadow=false;
+    box(g,.18,.1,.06,indMat,s*(hw-.08),belt-.14,-hl-.08).castShadow=false;
+    (s>0?indL:indR).push(indMat);
+    /* mirror, flush handle, chrome side strip, wheel arch */
+    box(g,.24,.11,.34,dark,s*(hw+.1),belt+.22,cabZ+cabL/2-.35);
+    box(g,.03,.05,.3,chrome,s*(hw+.02),belt-.18,.35).castShadow=false;
+    box(g,.03,.05,.3,chrome,s*(hw+.02),belt-.18,-.85).castShadow=false;
+    box(g,.03,.06,cfg.L-1.7,chrome,s*(hw+.015),.42,0).castShadow=false;
+    [cfg.wb/2,-cfg.wb/2].forEach(function(wz){
+      var arch=new THREE.Mesh(new THREE.TorusGeometry(cfg.wr+.09,.07,8,18,Math.PI),
+        cfg.allroad||cfg.boxy?dark:body);
+      arch.position.set(s*(hw+.01),cfg.wr,wz); arch.rotation.y=Math.PI/2;
+      arch.castShadow=false; g.add(arch);
+    });
+  });
+  /* tail light: full-width on sleek, split on boxy */
+  if(cfg.boxy||cfg.pickup) [-1,1].forEach(function(s){
+    box(g,.3,.42,.07,brakeMat,s*(hw-.22),belt-.2,-hl-.08).castShadow=false; });
+  else box(g,cfg.W-.45,.13,.07,brakeMat,0,belt-.14,-hl-.08).castShadow=false;
+  if(cfg.float) box(g,cfg.W-.5,.05,.04,chrome,0,belt-.42,-hl-.09).castShadow=false; /* split tailgate */
+  if(cfg.wedge){ box(g,.08,.3,.3,dark,-.6,cfg.H-.12,-hl+.25); box(g,.08,.3,.3,dark,.6,cfg.H-.12,-hl+.25);
+    var wing=box(g,1.85,.06,.42,dark,0,cfg.H+.06,-hl+.22); wing.rotation.x=-.1; }
+  /* long-tour kit: roof rack / roof box, spare + ladder */
+  if(cfg.rack){
+    [-1,1].forEach(function(s){ box(g,.07,.09,cabL-.3,chrome,s*(hw-.28),cfg.H+.06,cabZ); });
+    if(kind==='tourer'||kind==='allroad'){
+      var rbox=sph(g,1,mat(0x2c343c,.35,.3),0,cfg.H+.24,cabZ,.62,.24,1.15); rbox.castShadow=true;
+    } else for(var ri=0;ri<5;ri++)
+      box(g,cfg.W-.5,.05,.09,dark,0,cfg.H+.1,cabZ-cabL/2+.35+ri*(cabL-.7)/4).castShadow=false;
+  }
+  if(cfg.spare){
+    var sp=cyl(g,.44,.44,.24,mat(0x1c1f24,.9),.35,1.05,-hl-.18,18); sp.rotation.x=Math.PI/2;
+    var spc=cyl(g,.2,.2,.26,chrome,.35,1.05,-hl-.18,12); spc.rotation.x=Math.PI/2;
+    [-.62,-.38].forEach(function(lx){ box(g,.06,1.5,.06,chrome,lx,1.15,-hl-.14); });
+    for(var li=0;li<4;li++) box(g,.3,.05,.05,chrome,-.5,.6+li*.36,-hl-.14).castShadow=false;
+    var snork=cyl(g,.07,.07,1.25,dark,hw+.08,1.35,hl-.55,8);
+    box(g,.16,.2,.34,dark,hw+.08,2.02,hl-.45);
+  }
+  if(cfg.star){ /* lidar pod + star door handles */
+    box(g,.5,.14,.3,dark,0,cfg.H+.08,cabZ+cabL/2-.5);
+    sph(g,.05,new THREE.MeshStandardMaterial({color:0x9fe8ff,emissive:0x3ec6e0,emissiveIntensity:1.2,roughness:.3}),
+      0,cfg.H+.08,cabZ+cabL/2-.33).castShadow=false;
+  }
+  /* plates — NPR, logo छैन */
+  [hl+.14,-hl-.14].forEach(function(pz,pi){
+    var pl=new THREE.Mesh(new THREE.PlaneGeometry(.68,.21),
+      new THREE.MeshStandardMaterial({map:signTex('BELSARIN','NPR','#f7f2e2','#22303c'),roughness:.6}));
+    pl.position.set(0,.52,pz); if(pi)pl.rotation.y=Math.PI; g.add(pl);
+  });
+  var wheels=vehicleWheels(g,[[-hw+.06,cfg.wb/2],[hw-.06,cfg.wb/2],
+    [-hw+.06,-cfg.wb/2],[hw-.06,-cfg.wb/2]],cfg.wr,.2);
+  if(cfg.disc) wheels.forEach(function(w){ /* disc / aero wheel cover */
+    var cap=cyl(w.spin,cfg.wr-.13,cfg.wr-.13,.22,chrome,0,0,0,20); cap.rotation.z=Math.PI/2;
+    sph(w.spin,.07,mat(0xd9a441,.3,.9),0,0,0).castShadow=false;
+  });
+  g.userData.vehicle={wheels:wheels,brakeMats:[brakeMat],indL:indL,indR:indR,
+    wheelR:cfg.wr,wheelbase:cfg.wb,pushR:2.1,len:cfg.L};
+  return g;
+}
+(function vehicleShowroom(){
+  /* Aevis (Avenix) — गाडी showroom, १० model नामसहित */
+  var cx=-392, cz=342;
+  var slab=new THREE.Mesh(new THREE.PlaneGeometry(64,30),
+    new THREE.MeshStandardMaterial({color:0x9aa0a4,roughness:.95}));
+  slab.rotation.x=-Math.PI/2; slab.position.set(cx,.04,cz); slab.receiveShadow=true; world.add(slab);
+  for(var li=0;li<11;li++)
+    plane(world,.18,26,lineMat,cx-30+li*6,.06,cz,0,-Math.PI/2).castShadow=false;
+  bigSign(cx,cz-17.5,0,'गाडी Showroom — Aevis','BELSARIN आफ्नै गाडी · NPR · logo छैन','#4c3a2a',11);
+  var models=[
+    ['himal',0xe8e2d4,'हिमाल यात्रा ३००','HIMAL YATRA · पहाड tour'],
+    ['rajmahal',0x24382e,'राजमहल LWB','RAJMAHAL · luxury'],
+    ['tourer',0x2e4a6e,'Aevis Tourer X','AEVIS · ७-seat tour'],
+    ['agni',0xd9a441,'अग्नि Coupe SUV','AGNI · शक्ति'],
+    ['chandrama',0x3a2a52,'चन्द्रमा S9','CHANDRAMA · ultra luxury'],
+    ['bijuli',0xc93b32,'बिजुली Y','BIJULI · electric'],
+    ['zeliya',0x1c1f24,'Zeliya Star','ZELIYA · शान्त sedan'],
+    ['vayraegt',0x7a1f2e,'Vayra E-GT','VAYRA · GT wagon'],
+    ['allroad',0x5d6e5a,'Aevis Allroad','AEVIS · सबै बाटो'],
+    ['kisan',0xb85c2e,'किसान Pickup','KISAN · कामदार']];
+  models.forEach(function(m,i){
+    var col=i%5, row=Math.floor(i/5);
+    var x=cx-24+col*12, z=cz-6.5+row*13;
+    var v=luxuryVehicle(m[0],m[1]);
+    v.position.set(x,0,z); v.rotation.y=row?Math.PI:0;
+    var sign=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.35),
+      new THREE.MeshStandardMaterial({map:signTex(m[2],m[3],'#22303c','#f7ead2'),roughness:.7}));
+    sign.position.set(x,1.5,z+(row?-4.6:4.6)); if(row)sign.rotation.y=Math.PI; world.add(sign);
+    cyl(world,.06,.08,1.5,M.iron,x-.9,.75,z+(row?-4.6:4.6),8);
+    cyl(world,.06,.08,1.5,M.iron,x+.9,.75,z+(row?-4.6:4.6),8);
+  });
+  EXTRA_STOPS.push({name:'गाडी Showroom — Aevis',sub:'१० model · Belsarin आफ्नै गाडी',
+    pos:[cx,cz+22],yaw:0,pitch:.03,
+    cap:'Aevis गाडी showroom — Himal Yatra, Rajmahal, Chandrama S9, Bijuli Y… विश्वका गाडीको feeling, तर Belsarin कै नाम, logo छैन।'});
+  /* Orven राजमार्गमा long-tour convoy कुद्छ */
+  [['himal',0xe8e2d4,-45,60.2,11.5],['rajmahal',0x24382e,15,60.2,12.2],
+   ['chandrama',0x3a2a52,78,60.2,12.6],['agni',0xd9a441,-72,63.8,13.6],
+   ['bijuli',0xc93b32,-2,63.8,12.8],['tourer',0x2e4a6e,82,63.8,12.4]
+  ].forEach(function(cfg2){
+    var v2=luxuryVehicle(cfg2[0],cfg2[1]);
+    addVehicle(v2,highwayRoute,{s:routeSAt(highwayRoute,cfg2[2],cfg2[3]),
+      speed:9,cruise:cfg2[4],accel:2.4,brake:3.8,lat:2.7,
+      slowZones:[[0,62,15,7.5]]});
+  });
+})();
+
 /* ---------- eight capitals: bus park, bus + cars on the town roads ---------- */
 var parkOffset={forest:[36,36],water:[-36,-36],ai:[-38,38],farm:[40,34],
   industry:[36,36],island:[-36,36],art:[-36,36],desert:[52,44]};
