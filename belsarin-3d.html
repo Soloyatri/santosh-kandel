@@ -134,6 +134,23 @@
 #camPanel.closed h3{margin-bottom:0}
 @media (max-width:480px){#camPanel{width:156px;top:calc(68px + env(safe-area-inset-top,0px))}.cambtn{font-size:12px;min-height:40px}}
 @media (max-width:700px){ .plate,.tbtn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(13,20,32,.88)} }
+#driveHud{position:fixed;left:0;right:0;bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:9;display:none;pointer-events:none}
+#driveHud.show{display:block}
+#steerWheel{position:absolute;left:18px;bottom:0;width:132px;height:132px;border-radius:50%;border:13px solid rgba(20,24,30,.92);box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 0 0 3px rgba(242,185,92,.75);pointer-events:auto;touch-action:none;cursor:grab}
+#steerWheel:before,#steerWheel:after{content:"";position:absolute;background:rgba(20,24,30,.95);left:50%;top:50%}
+#steerWheel:before{width:112px;height:13px;transform:translate(-50%,-50%)}
+#steerWheel:after{width:13px;height:62px;transform:translate(-50%,-8%)}
+#steerHub{position:absolute;left:50%;top:50%;width:42px;height:42px;border-radius:50%;background:#f2b95c;color:#2a1c05;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-weight:900;z-index:2}
+#speedo{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);min-width:150px;text-align:center;padding:8px 16px;border-radius:18px;background:rgba(10,16,26,.78);color:#fff;border:1px solid rgba(242,185,92,.65)}
+#speedo b{font-size:34px;line-height:1;color:#f2b95c}#speedo span{display:block;font-size:12px;font-weight:800;letter-spacing:.06em}
+#pedals{position:absolute;right:16px;bottom:0;display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
+.pedal{border:0;border-radius:16px;color:#fff;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.4);touch-action:none}
+#brakeBtn{width:72px;height:92px;background:rgba(178,34,34,.92)}
+#gasBtn{width:72px;height:122px;background:rgba(31,138,76,.94)}
+#nitroBtn{width:62px;height:72px;background:rgba(230,106,30,.95)}
+#driveTop{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
+.dbtn{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:9px 14px;background:rgba(10,16,26,.82);color:#fff;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+@media(max-width:560px){#steerWheel{width:104px;height:104px;border-width:10px;left:10px}#speedo{min-width:112px;bottom:112px}#speedo b{font-size:27px}#pedals{right:10px;gap:7px}#brakeBtn{width:60px;height:80px}#gasBtn{width:60px;height:104px}#nitroBtn{width:54px;height:64px}#driveTop{bottom:196px}}
 </style>
 </head>
 <body>
@@ -170,6 +187,7 @@
     <button class="cambtn" data-ang="3.14">अगाडि<small>Front</small></button>
     <button class="cambtn" id="camZoomBtn">＋ नजिक<small>Zoom In</small></button>
   </div>
+  <div class="grid"><button class="cambtn" id="driveBtn" style="grid-column:1/-1;background:#f2b95c;color:#2a1c05">🚗 गाडी चलाउनुहोस्<small>Drive Luxury Car · G</small></button></div>
 </div>
 
 <div id="hint" class="plate">हेर्न तान्नुहोस् · हिँड्न joystick · 📷 Camera नजिक·टाढा·माथि</div>
@@ -216,6 +234,20 @@
   </div>
 </div>
 
+<div id="driveHud">
+  <div id="steerWheel" aria-label="Steering wheel तान्नुहोस्"><div id="steerHub">SY</div></div>
+  <div id="driveTop">
+    <button class="dbtn" id="driveModelBtn">🚗 गाडी बदल्नुहोस्</button>
+    <button class="dbtn" id="hornBtn">📯 Horn</button>
+    <button class="dbtn" id="driveExitBtn">🚶 ओर्लनुहोस्</button>
+  </div>
+  <div id="speedo"><b id="speedVal">०</b><span id="gearVal">km/h · N · Chandrama S9</span></div>
+  <div id="pedals">
+    <button class="pedal" id="nitroBtn">🔥<br>NITRO</button>
+    <button class="pedal" id="brakeBtn">🛑<br>BRAKE</button>
+    <button class="pedal" id="gasBtn">⚡<br>GAS</button>
+  </div>
+</div>
 <div id="loading"><div class="spin"></div><b>BELSARIN खुल्दैछ…</b><span>नौ देश, सहर, गाउँ र बाटाहरू तयार हुँदैछन्</span></div>
 <div id="errBox"></div>
 
@@ -9827,6 +9859,108 @@ function luxuryVehicle(kind,color){
   });
 })();
 
+
+/* ---------- ⚽ football stadium — हरेक राजधानीमा ----------
+   Reference feeling: oval bowl, रङ्गीन seat tier, छाना ring, floodlight,
+   हरियो pitch (stripe, centre circle, goal), big screen, देशको रङ। */
+function footballStadium(c,x,z){
+  var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
+  var hex='#'+new THREE.Color(c.hex).getHexString();
+  /* crowd seat texture */
+  var seatTex=cachedTex('seats|'+c.cap,function(){
+    return makeTex(1024,256,function(ctx,w,h){
+      ctx.fillStyle='#2c343c'; ctx.fillRect(0,0,w,h);
+      var cols=[hex,'#f2efe8','#f2b95c','#3a6ea8','#c93b32','#e8e2d4'];
+      for(var r=0;r<16;r++) for(var i=0;i<128;i++){
+        ctx.fillStyle=cols[(i*7+r*3)%cols.length];
+        ctx.globalAlpha=.75+((i+r)%3)*.12;
+        ctx.fillRect(i*8+1,r*16+3,6,9);
+      }
+      ctx.globalAlpha=1; ctx.fillStyle='rgba(0,0,0,.35)';
+      for(var a=0;a<8;a++) ctx.fillRect(a*128,0,10,h); /* aisles */
+    },[3,1]);
+  });
+  /* pitch with mowing stripes */
+  var pitchTex=cachedTex('pitch',function(){
+    return makeTex(1024,640,function(ctx,w,h){
+      for(var i=0;i<12;i++){ ctx.fillStyle=i%2?'#3f8a3a':'#4c9a44'; ctx.fillRect(i*w/12,0,w/12,h); }
+      ctx.strokeStyle='#ffffff'; ctx.lineWidth=7;
+      ctx.strokeRect(36,36,w-72,h-72);
+      ctx.beginPath(); ctx.moveTo(w/2,36); ctx.lineTo(w/2,h-36); ctx.stroke();
+      ctx.beginPath(); ctx.arc(w/2,h/2,86,0,6.3); ctx.stroke();
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(w/2,h/2,8,0,6.3); ctx.fill();
+      ctx.strokeRect(36,h/2-150,150,300); ctx.strokeRect(w-186,h/2-150,150,300);
+      ctx.strokeRect(36,h/2-70,62,140); ctx.strokeRect(w-98,h/2-70,62,140);
+    });
+  });
+  var pitch=new THREE.Mesh(new THREE.PlaneGeometry(38,24),
+    new THREE.MeshStandardMaterial({map:pitchTex,roughness:.95}));
+  pitch.rotation.x=-Math.PI/2; pitch.position.y=.55; pitch.receiveShadow=true; g.add(pitch);
+  /* goals */
+  [-17.5,17.5].forEach(function(gx){
+    var gm=mat(0xf2f2f2,.4,.4);
+    cyl(g,.06,.06,2.4,gm,gx,1.75,-3.4,8); cyl(g,.06,.06,2.4,gm,gx,1.75,3.4,8);
+    var bar=cyl(g,.06,.06,6.9,gm,gx,2.95,0,8); bar.rotation.x=Math.PI/2;
+    box(g,.8,2.3,6.7,new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.22,roughness:.9}),
+      gx+(gx>0?.45:-.45),1.7,0).castShadow=false;
+  });
+  /* oval bowl: outer wall + seat tiers */
+  var outer=new THREE.Mesh(new THREE.CylinderGeometry(30,26,10,44,1,true),
+    new THREE.MeshStandardMaterial({color:0xdfe4e6,roughness:.75,side:THREE.DoubleSide}));
+  outer.position.y=5; outer.scale.z=.74; outer.castShadow=true; g.add(outer);
+  var band=new THREE.Mesh(new THREE.CylinderGeometry(30.3,30.3,1.6,44,1,true),
+    new THREE.MeshStandardMaterial({color:c.hex,roughness:.6,side:THREE.DoubleSide}));
+  band.position.y=9.2; band.scale.z=.74; g.add(band);
+  [0,1,2].forEach(function(tier){
+    var seats=new THREE.Mesh(new THREE.CylinderGeometry(29-tier*3.4,26.5-tier*3.4,3.1,44,1,true),
+      new THREE.MeshStandardMaterial({map:seatTex,roughness:.9,side:THREE.DoubleSide}));
+    seats.position.y=8.2-tier*2.7; seats.scale.z=.74; g.add(seats);
+  });
+  /* roof ring on columns */
+  var roofRing=new THREE.Mesh(new THREE.CylinderGeometry(33,30.5,1.1,44,1,true),
+    new THREE.MeshStandardMaterial({color:0xf2f5f6,roughness:.45,metalness:.25,side:THREE.DoubleSide,transparent:true,opacity:.94}));
+  roofRing.position.y=12.6; roofRing.scale.z=.74; roofRing.castShadow=true; g.add(roofRing);
+  for(var ci=0;ci<16;ci++){
+    var a=ci/16*Math.PI*2;
+    cyl(g,.14,.18,12.4,M.iron,Math.cos(a)*31.4,6.2,Math.sin(a)*31.4*.74,7).castShadow=false;
+  }
+  /* floodlights */
+  [[-28,-16],[28,-16],[-28,16],[28,16]].forEach(function(p){
+    cyl(g,.2,.3,19,M.iron,p[0],9.5,p[1],8);
+    var panel=box(g,4.2,2,.35,new THREE.MeshStandardMaterial({color:0xf4f8fa,
+      emissive:0xd8ecff,emissiveIntensity:.9,roughness:.35}),p[0],19.4,p[1]);
+    panel.lookAt(new THREE.Vector3(x,1,z)); panel.castShadow=false;
+    glow(g,p[0],19.4,p[1],4.5,headlightMat);
+  });
+  /* big screen + entrance sign */
+  var screen=new THREE.Mesh(new THREE.PlaneGeometry(11,5.4),
+    new THREE.MeshStandardMaterial({map:signTex('⚽ '+c.cap,'FOOTBALL · BELSARIN','#10222e','#f2b95c'),
+      emissive:0x224455,emissiveIntensity:.5,roughness:.5}));
+  screen.position.set(0,10.5,-19.5); g.add(screen);
+  box(g,11.4,5.8,.3,dark0(),0,10.5,-19.75);
+  function dark0(){ return mat(0x161a1f,.6); }
+  bigSign(x,z+27,0,c.cap+' फुटबल रङ्गशाला',c.name.toUpperCase()+' FOOTBALL STADIUM · NPR टिकट',c.bg,10);
+  /* flags around roof */
+  for(var fi=0;fi<12;fi++){
+    var fa=fi/12*Math.PI*2;
+    cyl(g,.04,.04,3.2,M.iron,Math.cos(fa)*32,14.4,Math.sin(fa)*32*.74,6).castShadow=false;
+    plane(g,1.5,.95,mat(fi%2?c.hex:0xf2b95c,.8),Math.cos(fa)*32+.75,15.5,Math.sin(fa)*32*.74,fa).castShadow=false;
+  }
+  if(typeof collCircles!=='undefined') collCircles.push({x:x,z:z,r:31});
+  EXTRA_STOPS.push({name:c.cap+' फुटबल रङ्गशाला',sub:'⚽ FOOTBALL STADIUM · '+c.name,
+    pos:[x,z+34],yaw:0,pitch:.05,
+    cap:c.cap+' फुटबल रङ्गशाला — रङ्गीन seat, floodlight, हरियो pitch। '+c.name+' का मान्छे खेल हेर्न आउँछन्, टिकट NPR मा।'});
+  return g;
+}
+(function capitalStadiums(){
+  var spots={forest:[-45,-45],water:[45,45],ai:[45,-45],farm:[-45,-45],
+    industry:[-45,45],island:[45,-45],art:[45,45],desert:[-45,-45]};
+  COUNTRIES.forEach(function(c){
+    var o=spots[c.kind]||[45,-45];
+    footballStadium(c,c.x+o[0],c.z+o[1]);
+  });
+})();
+
 /* ---------- eight capitals: bus park, bus + cars on the town roads ---------- */
 var parkOffset={forest:[36,36],water:[-36,-36],ai:[-38,38],farm:[40,34],
   industry:[36,36],island:[-36,36],art:[-36,36],desert:[52,44]};
@@ -10186,7 +10320,8 @@ var player={ pos:new THREE.Vector3(0,1.7,36.5), yaw:0, pitch:0.015 };
 var CAM_MODES={ walk:{dist:0,h:1.7,fov:62,label:'🚶 हिँडाइ — Walk'},
   near:{dist:16,h:10,fov:62,label:'🛸 Drone नजिक — Near'},
   far:{dist:58,h:44,fov:55,label:'🌍 Drone टाढा — Far, पूरै देश देखिन्छ'},
-  top:{dist:36,h:128,fov:55,label:'🗺️ माथिबाट — Top View, नक्सा जस्तै'} };
+  top:{dist:36,h:128,fov:55,label:'🗺️ माथिबाट — Top View, नक्सा जस्तै'},
+  drive:{dist:13.5,h:6.2,fov:68,label:'🚗 Drive — luxury गाडी'} };
 var camMode='walk', camAng=0, camZoom=1;
 var camCur={dist:0,h:1.7,ang:0,fov:62};
 var keys={};
@@ -10879,6 +11014,189 @@ document.getElementById('soundBtn').addEventListener('click',function(){
   }
 });
 
+
+/* ---------- 🚗 drivable luxury car — steering, pedal, engine + ambient ----------
+   Gaming vibes: आफै luxury गाडी चलाउने, steering wheel घुम्ने, speedometer,
+   nitro, horn, engine आवाज (rpm अनुसार), हावा/चरा ambient सँगै। */
+var DRIVE_MODELS=[
+  ['chandrama',0x3a2a52,'Chandrama S9'],['rajmahal',0x24382e,'Rajmahal LWB'],
+  ['himal',0xe8e2d4,'Himal Yatra ३००'],['agni',0xd9a441,'Agni Coupe SUV'],
+  ['bijuli',0xc93b32,'Bijuli Y'],['tourer',0x2e4a6e,'Aevis Tourer X']];
+var drive={on:false,car:null,model:0,speed:0,steer:0,heading:Math.PI/2,
+  gas:false,brake:false,nitro:false,x:24,z:58.6,engine:null};
+function spawnDriveCar(){
+  if(drive.car) world.remove(drive.car);
+  var m=DRIVE_MODELS[drive.model];
+  drive.car=luxuryVehicle(m[0],m[1]);
+  drive.car.position.set(drive.x,0,drive.z);
+  drive.car.rotation.order='YXZ'; drive.car.rotation.y=drive.heading;
+  countryAnimated.push(drive.car);
+}
+spawnDriveCar();
+bigSign(24,53.6,0,'🚗 Luxury गाडी चलाउनुहोस्','DRIVE · steering · GAS/BRAKE · G थिच्नुहोस्','#22303c',8.5);
+function startEngineSound(){
+  ensureAudio(); if(!audio) return;
+  if(!soundOn) document.getElementById('soundBtn').click(); /* ambient: चरा/हावा */
+  if(drive.engine) return;
+  var ctx=audio.ctx;
+  var osc=ctx.createOscillator(); osc.type='sawtooth'; osc.frequency.value=62;
+  var sub=ctx.createOscillator(); sub.type='square'; sub.frequency.value=31;
+  var filt=ctx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=520; filt.Q.value=2.2;
+  var gain=ctx.createGain(); gain.gain.value=0;
+  osc.connect(filt); sub.connect(filt); filt.connect(gain); gain.connect(audio.master);
+  osc.start(); sub.start();
+  /* wind rush noise */
+  var len=ctx.sampleRate*2, buf=ctx.createBuffer(1,len,ctx.sampleRate), ch=buf.getChannelData(0);
+  for(var i=0;i<len;i++) ch[i]=(Math.random()*2-1)*.5;
+  var wind=ctx.createBufferSource(); wind.buffer=buf; wind.loop=true;
+  var wf=ctx.createBiquadFilter(); wf.type='bandpass'; wf.frequency.value=900; wf.Q.value=.5;
+  var wg=ctx.createGain(); wg.gain.value=0;
+  wind.connect(wf); wf.connect(wg); wg.connect(audio.master); wind.start();
+  drive.engine={osc:osc,sub:sub,filt:filt,gain:gain,windGain:wg};
+}
+function horn(){
+  ensureAudio(); if(!audio) return;
+  if(!soundOn) document.getElementById('soundBtn').click();
+  var ctx=audio.ctx,t0=ctx.currentTime;
+  [370,466].forEach(function(f){
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='triangle'; o.frequency.value=f;
+    g.gain.setValueAtTime(.14,t0); g.gain.exponentialRampToValueAtTime(.0001,t0+.55);
+    o.connect(g); g.connect(audio.master); o.start(t0); o.stop(t0+.6);
+  });
+}
+function enterDrive(){
+  if(drive.on) return;
+  drive.on=true; drive.speed=0; drive.steer=0;
+  dismissStart(); if(tour)stopTour(); glide=null;
+  document.getElementById('driveHud').classList.add('show');
+  setCam('drive',true); camAng=0;
+  startEngineSound();
+  showCaption('🚗 '+DRIVE_MODELS[drive.model][2]+' — GAS थिच्नुहोस्, steering तान्नुहोस् वा A/D, BRAKE S, NITRO Shift, Horn H, ओर्लन G।');
+}
+function exitDrive(){
+  if(!drive.on) return;
+  drive.on=false; drive.speed=0;
+  document.getElementById('driveHud').classList.remove('show');
+  if(drive.engine) drive.engine.gain.gain.setTargetAtTime(0,audio.ctx.currentTime,.1);
+  player.pos.set(drive.x+Math.cos(drive.heading)*3.2,1.7,drive.z-Math.sin(drive.heading)*3.2);
+  setCam('walk',true);
+  showCaption('ओर्लनुभयो — फेरि चलाउन 🚗 Drive थिच्नुहोस्।');
+}
+function updateDrive(dt,moveF,moveS){
+  var gasIn=(drive.gas||keys['w']||keys['arrowup']||moveF>.25)?1:0;
+  var brakeIn=(drive.brake||keys['s']||keys['arrowdown']||moveF<-.25)?1:0;
+  var nitroIn=(drive.nitro||keys['shift'])?1:0;
+  var steerIn=0;
+  if(keys['a']||keys['arrowleft']) steerIn+=1;
+  if(keys['d']||keys['arrowright']) steerIn-=1;
+  if(Math.abs(joyVec.x)>.12) steerIn-=joyVec.x;
+  if(drive.wheelSteer!=null) steerIn=drive.wheelSteer;
+  var maxSteer=.55/(1+Math.abs(drive.speed)*.045);
+  var steerT=THREE.MathUtils.clamp(steerIn,-1,1)*maxSteer;
+  drive.steer+=(steerT-drive.steer)*Math.min(1,dt*(steerIn?7:5));
+  /* longitudinal physics */
+  if(gasIn) drive.speed+=(nitroIn?11:6.2)*dt;
+  else if(brakeIn){
+    if(drive.speed>.4) drive.speed-=13*dt;
+    else drive.speed=Math.max(-8,drive.speed-4.5*dt); /* reverse */
+  }
+  drive.speed-=drive.speed*.22*dt;                       /* drag */
+  if(!gasIn&&!brakeIn) drive.speed-=Math.sign(drive.speed)*Math.min(Math.abs(drive.speed),1.1*dt);
+  drive.speed=THREE.MathUtils.clamp(drive.speed,-8,nitroIn?38:29);
+  /* bicycle steering model */
+  var wb=drive.car.userData.vehicle.wheelbase;
+  drive.heading+=drive.speed/wb*Math.tan(drive.steer)*dt;
+  drive.x+=Math.sin(drive.heading)*drive.speed*dt;
+  drive.z+=Math.cos(drive.heading)*drive.speed*dt;
+  drive.x=THREE.MathUtils.clamp(drive.x,-690,1110);
+  drive.z=THREE.MathUtils.clamp(drive.z,-720,720);
+  /* never through houses */
+  for(var hi=0;hi<houseRects.length;hi++){
+    var hr=houseRects[hi],pad=1.5;
+    if(drive.x<hr.x0-pad||drive.x>hr.x1+pad||drive.z<hr.z0-pad||drive.z>hr.z1+pad) continue;
+    var dl=drive.x-(hr.x0-pad),dr=(hr.x1+pad)-drive.x,dn=drive.z-(hr.z0-pad),ds=(hr.z1+pad)-drive.z;
+    var mm=Math.min(dl,dr,dn,ds);
+    if(mm===dl)drive.x=hr.x0-pad; else if(mm===dr)drive.x=hr.x1+pad;
+    else if(mm===dn)drive.z=hr.z0-pad; else drive.z=hr.z1+pad;
+    drive.speed*=.35;
+  }
+  /* queue / stop behind traffic */
+  var fx=Math.sin(drive.heading),fz=Math.cos(drive.heading);
+  for(var ti=0;ti<traffic.length;ti++){
+    var o=traffic[ti],dx=o.g.position.x-drive.x,dz=o.g.position.z-drive.z;
+    var lon=dx*fx+dz*fz,lat=dx*fz-dz*fx;
+    if(lon>0&&lon<9&&Math.abs(lat)<2&&drive.speed>o.speed)
+      drive.speed=Math.max(o.speed,drive.speed-14*dt);
+  }
+  var veh=drive.car.userData.vehicle;
+  drive.car.position.set(drive.x,Math.sin(elapsed*22)*.008*Math.min(1,Math.abs(drive.speed)/10),drive.z);
+  drive.car.rotation.y=drive.heading;
+  drive.car.rotation.z=THREE.MathUtils.clamp(-drive.steer*drive.speed*.006,-.06,.06);
+  drive.car.rotation.x=THREE.MathUtils.clamp((gasIn?-.018:0)+(brakeIn&&drive.speed>1?.03:0),-.03,.04);
+  veh.wheels.forEach(function(w){
+    if(w.front) w.steer.rotation.y=drive.steer;
+    w.spin.rotation.x+=drive.speed*dt/veh.wheelR;
+  });
+  veh.brakeMats.forEach(function(m){ m.emissiveIntensity=brakeIn?2.6:.7; });
+  var blink=((elapsed*1.8)%1)<.55?2.4:.12;
+  veh.indL.forEach(function(m){ m.emissiveIntensity=drive.steer>.14?blink:.12; });
+  veh.indR.forEach(function(m){ m.emissiveIntensity=drive.steer<-.14?blink:.12; });
+  /* player + camera follow the car */
+  player.pos.set(drive.x,1.7,drive.z);
+  player.yaw=drive.heading-Math.PI; player.pitch=.02;
+  /* HUD: steering wheel turns, speedometer, gear */
+  document.getElementById('steerWheel').style.transform='rotate('+(-drive.steer*2.4)+'rad)';
+  var kmh=Math.round(Math.abs(drive.speed)*3.6);
+  document.getElementById('speedVal').textContent=nepNum(kmh);
+  document.getElementById('gearVal').textContent='km/h · '+(drive.speed<-.3?'R':(Math.abs(drive.speed)<.3?'N':'D'+Math.min(6,1+Math.floor(kmh/28))))+' · '+DRIVE_MODELS[drive.model][2];
+  /* engine + wind sound follows rpm / speed */
+  if(drive.engine&&audio&&soundOn){
+    var rpm=62+Math.abs(drive.speed)*5.2+gasIn*46+(nitroIn?38:0);
+    var ct=audio.ctx.currentTime;
+    drive.engine.osc.frequency.setTargetAtTime(rpm,ct,.06);
+    drive.engine.sub.frequency.setTargetAtTime(rpm/2,ct,.06);
+    drive.engine.filt.frequency.setTargetAtTime(420+Math.abs(drive.speed)*55+gasIn*500,ct,.08);
+    drive.engine.gain.gain.setTargetAtTime(.045+gasIn*.075+Math.abs(drive.speed)*.0016,ct,.09);
+    drive.engine.windGain.gain.setTargetAtTime(Math.min(.14,Math.abs(drive.speed)*.0045),ct,.15);
+  }
+}
+document.getElementById('driveBtn').addEventListener('click',function(){ drive.on?exitDrive():enterDrive(); });
+document.getElementById('driveExitBtn').addEventListener('click',exitDrive);
+document.getElementById('hornBtn').addEventListener('click',horn);
+document.getElementById('driveModelBtn').addEventListener('click',function(){
+  drive.model=(drive.model+1)%DRIVE_MODELS.length; spawnDriveCar();
+  showCaption('🚗 '+DRIVE_MODELS[drive.model][2]+' — Belsarin आफ्नै luxury गाडी।');
+});
+[['gasBtn','gas'],['brakeBtn','brake'],['nitroBtn','nitro']].forEach(function(p){
+  var el=document.getElementById(p[0]);
+  el.addEventListener('pointerdown',function(e){ e.preventDefault(); drive[p[1]]=true; });
+  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+    el.addEventListener(ev,function(){ drive[p[1]]=false; }); });
+});
+/* drag the steering wheel itself */
+(function(){
+  var wheel=document.getElementById('steerWheel'),dragId=null;
+  function ang(e){ var r=wheel.getBoundingClientRect();
+    return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2)); }
+  var startA=0;
+  wheel.addEventListener('pointerdown',function(e){
+    dragId=e.pointerId; wheel.setPointerCapture(e.pointerId); startA=ang(e); drive.wheelSteer=0; });
+  wheel.addEventListener('pointermove',function(e){
+    if(e.pointerId!==dragId) return;
+    var d=ang(e)-startA;
+    while(d>Math.PI)d-=Math.PI*2; while(d<-Math.PI)d+=Math.PI*2;
+    drive.wheelSteer=THREE.MathUtils.clamp(-d/1.5,-1,1);
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){
+    wheel.addEventListener(ev,function(){ dragId=null; drive.wheelSteer=null; }); });
+})();
+window.addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  if(k==='g') drive.on?exitDrive():enterDrive();
+  if(k==='h'&&drive.on) horn();
+});
+
 /* ---------- animate ---------- */
 var lastNow=performance.now(), elapsed=0, frameNo=0;
 var bobT=0;
@@ -10952,13 +11270,14 @@ function animateFrame(){
   if (keys['s']||keys['arrowdown']) moveF-=1;
   if (keys['a']) moveS-=1;
   if (keys['d']) moveS+=1;
-  if (keys['arrowleft']||keys['q']) player.yaw+=dt*1.7;
-  if (keys['arrowright']||keys['e']) player.yaw-=dt*1.7;
+  if (!drive.on&&(keys['arrowleft']||keys['q'])) player.yaw+=dt*1.7;
+  if (!drive.on&&(keys['arrowright']||keys['e'])) player.yaw-=dt*1.7;
   moveF+=-joyVec.y; moveS+=joyVec.x;
   if (fwdHeld) moveF+=1;
   if (lookHeld) player.yaw+=lookHeld*dt*1.9;
   var moving=Math.hypot(moveF,moveS);
-  if (moving>.01 && !tour){
+  if (drive.on){ updateDrive(dt,moveF,moveS); }
+  else if (moving>.01 && !tour){
     var sp=(runMode||keys['shift'])?9.2:3.4; sp*=Math.min(1,moving);
     var fx=-Math.sin(player.yaw), fz=-Math.cos(player.yaw);
     var rx=Math.cos(player.yaw), rz=-Math.sin(player.yaw);
@@ -10989,7 +11308,7 @@ function animateFrame(){
   camCur.dist+=(camT.dist*camZoom-camCur.dist)*ck;
   camCur.h+=(camT.h*(camMode==='walk'?1:Math.sqrt(camZoom))-camCur.h)*ck;
   camCur.ang=angleLerp(camCur.ang,camAng,ck);
-  camCur.fov+=(camT.fov-camCur.fov)*ck;
+  camCur.fov+=((camT.fov+(drive.on?Math.min(11,Math.abs(drive.speed)*.34):0))-camCur.fov)*ck;
   if(Math.abs(camera.fov-camCur.fov)>.05){ camera.fov=camCur.fov; camera.updateProjectionMatrix(); }
   if(camCur.dist<.45){
     camera.position.set(player.pos.x,1.7+bob+camLift,player.pos.z);
