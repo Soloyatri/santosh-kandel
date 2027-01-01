@@ -8962,7 +8962,7 @@ function routeCurve(pts,lane){
     var d2x=q[0]-p[0], d2z=q[1]-p[1], l2=Math.hypot(d2x,d2z)||1;
     var dx=d1x/l1+d2x/l2, dz=d1z/l1+d2z/l2, dl=Math.hypot(dx,dz)||1;
     dx/=dl; dz/=dl;
-    out.push(new THREE.Vector3(p[0]+dz*(lane||0),0,p[1]-dx*(lane||0)));
+    out.push(new THREE.Vector3(p[0]+dz*(lane||0),p[2]||0,p[1]-dx*(lane||0)));
   }
   var curve=new THREE.CatmullRomCurve3(out,true,'catmullrom',0.1);
   return {curve:curve,len:curve.getLength()};
@@ -9037,10 +9037,10 @@ function placeVehicle(v,dt,t){
     if (mm===dl) px2=hr.x0-pad; else if (mm===dr) px2=hr.x1+pad;
     else if (mm===dn) pz2=hr.z0-pad; else pz2=hr.z1+pad;
   }
-  v.g.position.set(px2,bobY,pz2);
+  v.g.position.set(px2,(p.y||0)+bobY,pz2);
   v.g.rotation.y=yaw;
   v.g.rotation.z=v.roll;
-  v.g.rotation.x=v.pitch;
+  v.g.rotation.x=v.pitch-Math.atan2(tan.y,Math.hypot(tan.x,tan.z)||1);
   v.veh.wheels.forEach(function(w){
     if (w.front) w.steer.rotation.y=v.steer;
     w.spin.rotation.x+=v.speed*dt/v.veh.wheelR;
@@ -9467,6 +9467,171 @@ hwScooter.userData.vehicle={wheels:[],brakeMats:[],indL:[],indR:[],
   wheelR:.29,wheelbase:1.25,pushR:1.1,len:1.9};
 addVehicle(hwScooter,highwayRoute,{s:routeSAt(highwayRoute,70,60.2),speed:7,
   cruise:12.1,accel:2.6,brake:3.4,lat:3,slowZones:[[0,62,15,7]]});
+
+/* ---------- समुद्र पहाडी बाटो / COASTAL MOUNTAIN ROAD ----------
+   Nordhavn पूर्व: एकतिर हरियो पहाड, अर्कोतिर समुद्र — sunset sports-car
+   feeling, Belsarin आफ्नै Vayra GT गाडीहरू घुमाउरो किनारा बाटोमा। */
+function sportsCar(x,z,ry,color,y){
+  var g=new THREE.Group(); g.position.set(x,y||0,z); g.rotation.y=ry; world.add(g);
+  var body=mat(color,.22,.55), dark=mat(0x14181d,.45,.3);
+  var glass=new THREE.MeshStandardMaterial({color:0x10222e,roughness:.12,metalness:.65});
+  /* low wide body: long bonnet, muscular rear haunches, short tail */
+  box(g,1.92,.42,4.55,body,0,.48,-.05);
+  var nose=box(g,1.78,.3,1.25,body,0,.42,1.95); nose.rotation.x=.1;
+  sph(g,.62,body,-.72,.55,-1.55,1,.62,1.5); sph(g,.62,body,.72,.55,-1.55,1,.62,1.5);
+  sph(g,.55,body,-.7,.5,1.55,.9,.55,1.3); sph(g,.55,body,.7,.5,1.55,.9,.55,1.3);
+  box(g,1.94,.16,.5,dark,0,.3,2.18);                 /* front splitter */
+  box(g,1.15,.1,.72,dark,0,.66,1.72).castShadow=false; /* bonnet vent */
+  /* teardrop cabin */
+  var cab=sph(g,.82,glass,0,.82,-.32,1.02,.62,1.65); cab.castShadow=true;
+  var roof2=sph(g,.7,body,0,1.02,-.48,.92,.34,1.25); roof2.castShadow=false;
+  box(g,1.5,.05,.16,dark,0,.72,.78).castShadow=false; /* windscreen base */
+  /* rear spoiler on two uprights */
+  box(g,.09,.34,.3,dark,-.62,.92,-2.12); box(g,.09,.34,.3,dark,.62,.92,-2.12);
+  var wing=box(g,1.95,.07,.46,dark,0,1.12,-2.18); wing.rotation.x=-.12;
+  box(g,.06,.22,.46,body,-.98,1.1,-2.18); box(g,.06,.22,.46,body,.98,1.1,-2.18);
+  /* racing stripes */
+  [-.22,.22].forEach(function(sx){
+    box(g,.3,.035,3.4,mat(0xf5f2e8,.35),sx,.71,.55).castShadow=false;
+    box(g,.3,.035,1.15,mat(0xf5f2e8,.35),sx,1.24,-.48).castShadow=false;
+  });
+  var brakeMat=new THREE.MeshStandardMaterial({color:0xd92b20,emissive:0xa81208,emissiveIntensity:.8,roughness:.3});
+  var indL=[],indR=[];
+  [-1,1].forEach(function(sd){
+    var hl=box(g,.52,.13,.07,new THREE.MeshStandardMaterial({color:0xfff6d8,emissive:0xffe9a8,emissiveIntensity:1.1,roughness:.25}),sd*.58,.55,2.32);
+    hl.castShadow=false; glow(g,sd*.58,.55,2.55,1.15,headlightMat);
+    box(g,.34,.2,.06,dark,sd*.72,.34,2.3).castShadow=false;      /* intake */
+    var indMat=new THREE.MeshStandardMaterial({color:0xf28c28,emissive:0xc95e10,emissiveIntensity:.2,roughness:.4});
+    box(g,.2,.1,.06,indMat,sd*.9,.52,2.28).castShadow=false;
+    box(g,.2,.1,.06,indMat,sd*.9,.58,-2.34).castShadow=false;
+    (sd>0?indL:indR).push(indMat);
+    box(g,.24,.09,.34,dark,sd*1.02,.86,.55);                       /* mirror */
+    box(g,.05,.3,1.15,dark,sd*.97,.42,-.15).castShadow=false;      /* side skirt/intake */
+    var ex=cyl(g,.075,.075,.22,mat(0xb8c2c8,.25,.85),sd*.55,.32,-2.42,10);
+    ex.rotation.x=Math.PI/2; ex.castShadow=false;                  /* exhaust */
+  });
+  box(g,1.55,.15,.07,brakeMat,0,.62,-2.35).castShadow=false;      /* full-width tail light */
+  box(g,1.7,.22,.1,dark,0,.34,-2.34).castShadow=false;             /* diffuser */
+  var plate=plane(g,.66,.2,mat(0xf7f2e2,.55),0,.47,-2.41,Math.PI); plate.castShadow=false;
+  var wheels=vehicleWheels(g,[[-.86,1.5],[.86,1.5],[-.88,-1.52],[.88,-1.52]],.39,.17);
+  g.userData.vehicle={wheels:wheels,brakeMats:[brakeMat],indL:indL,indR:indR,
+    wheelR:.39,wheelbase:3.02,pushR:1.85,len:4.7};
+  return g;
+}
+(function coastalMountainRoad(){
+  /* centreline: south gate -> viewpoint -> over the sea bridge -> north hairpin */
+  var ctrl=[[184,98,1.2],[190,72,4.5],[183,44,8.5],[191,16,12],[184,-14,13.5],
+            [192,-42,11],[186,-60,9.5],[193,-82,12.5],[185,-108,15],[192,-134,12],
+            [186,-158,6.5],[184,-172,2.5]];
+  function ptAt(t){
+    var f=t*(ctrl.length-1), i=Math.min(ctrl.length-2,Math.floor(f)), u=f-i;
+    u=u*u*(3-2*u);
+    return [ctrl[i][0]+(ctrl[i+1][0]-ctrl[i][0])*u,
+            ctrl[i][1]+(ctrl[i+1][1]-ctrl[i][1])*u,
+            ctrl[i][2]+(ctrl[i+1][2]-ctrl[i][2])*u];
+  }
+  var pts=[];
+  for(var i=0;i<=72;i++){ var q=ptAt(i/72); pts.push(new THREE.Vector3(q[0],q[2],q[1])); }
+  function frame(i){
+    var p=pts[i], a=pts[Math.max(0,i-1)], b=pts[Math.min(pts.length-1,i+1)];
+    var dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz)||1;
+    return {p:p,nx:-dz/L,nz:dx/L,yaw:Math.atan2(dx,dz),
+            pitch:-Math.atan2(b.y-a.y,Math.hypot(dx,dz)||1)};
+  }
+  /* ribbon between two offsets; yFn(offset,t) gives height above centreline */
+  function ribbon(o0,o1,y0,y1,material,step){
+    var verts=[],idx=[],rows=[];
+    for(var i=0;i<pts.length;i+=(step||2)){
+      var f=frame(i);
+      verts.push(f.p.x+f.nx*o0,f.p.y+y0,f.p.z+f.nz*o0,
+                 f.p.x+f.nx*o1,f.p.y+y1,f.p.z+f.nz*o1);
+      rows.push(i);
+    }
+    for(var r=0;r<rows.length-1;r++){ var a2=r*2; idx.push(a2,a2+1,a2+2, a2+1,a2+3,a2+2); }
+    var g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+    g.setIndex(idx); g.computeVertexNormals();
+    var m=new THREE.Mesh(g,material); m.receiveShadow=true; world.add(m); return m;
+  }
+  var asphalt=new THREE.MeshStandardMaterial({color:0x353a40,roughness:.92,side:THREE.DoubleSide});
+  var rockM=new THREE.MeshStandardMaterial({color:0x6e5c4c,roughness:1,flatShading:true,side:THREE.DoubleSide});
+  var greenM=new THREE.MeshStandardMaterial({color:0x3f7034,roughness:1,flatShading:true,side:THREE.DoubleSide});
+  var green2=new THREE.MeshStandardMaterial({color:0x57963c,roughness:1,flatShading:true,side:THREE.DoubleSide});
+  /* west green mountainside rising above the road, east cliff down to the sea.
+     Normal points east (+x side) for a northbound centreline. */
+  ribbon(-4.2,-17,-.25,7.5,greenM,2);
+  ribbon(-17,-30,7.5,16,green2,3);
+  ribbon(4.2,9.5,-.25,-4.5,rockM,2);
+  ribbon(9.5,14,-4.5,-13.5,rockM,2);
+  ribbon(13.2,16.5,-13.2,-13.45,new THREE.MeshBasicMaterial({color:0xf4f8f4,transparent:true,opacity:.55,side:THREE.DoubleSide}),3); /* foam */
+  ribbon(-4.1,4.1,0,0,asphalt,1);                                   /* road deck */
+  ribbon(-3.85,-3.6,.045,.045,new THREE.MeshBasicMaterial({color:0xf5f2e8,side:THREE.DoubleSide}),2);
+  ribbon(3.6,3.85,.045,.045,new THREE.MeshBasicMaterial({color:0xf5f2e8,side:THREE.DoubleSide}),2);
+  /* centre dashes + guardrail (sea side) + black-white posts (hill side) */
+  var railM=mat(0xb8c2c8,.35,.7);
+  for(var i2=1;i2<pts.length-1;i2++){
+    var f2=frame(i2);
+    if(i2%3===0){
+      var dash=box(world,.2,.035,1.9,yellowMat,f2.p.x,f2.p.y+.05,f2.p.z,f2.yaw);
+      dash.rotation.order='YXZ'; dash.rotation.x=f2.pitch; dash.castShadow=false;
+    }
+    if(i2%2===0){
+      var gx=f2.p.x+f2.nx*4.05, gz=f2.p.z+f2.nz*4.05;
+      box(world,.14,.78,.14,railM,gx,f2.p.y+.39,gz).castShadow=false;
+      var f3=frame(Math.min(pts.length-1,i2+2));
+      var mx=(gx+f3.p.x+f3.nx*4.05)/2, mz=(gz+f3.p.z+f3.nz*4.05)/2;
+      var my=(f2.p.y+f3.p.y)/2+.72;
+      var segLen=Math.hypot(f3.p.x-f2.p.x,f3.p.z-f2.p.z);
+      var rail=box(world,.09,.22,segLen+.2,railM,mx,my,mz,f2.yaw);
+      rail.rotation.order='YXZ'; rail.rotation.x=f2.pitch; rail.castShadow=false;
+      var post=box(world,.3,.9,.3,mat(i2%4?0xf2f2f2:0x222222,1),
+        f2.p.x-f2.nx*4.35,f2.p.y+.45,f2.p.z-f2.nz*4.35);
+      post.castShadow=false;
+    }
+    /* retaining pillars where the deck flies over the sea bridge */
+    if(i2%9===0 && f2.p.y>5){
+      cyl(world,.55,.75,f2.p.y,mat(0x8d8578,.95),f2.p.x+f2.nx*3.4,f2.p.y/2,f2.p.z+f2.nz*3.4,10);
+    }
+    /* pines clinging to the green slope above */
+    if(i2%3===1){
+      var off=-8-((i2*7)%9), sy=f2.p.y+(-off-4.2)*.58;
+      var tx=f2.p.x+f2.nx*off, tz=f2.p.z+f2.nz*off;
+      cyl(world,.1,.17,1.5,M.trunk,tx,sy+.7,tz,7).castShadow=false;
+      var cone=new THREE.Mesh(new THREE.ConeGeometry(1.25,3.6,8),
+        mat(i2%2?0x2f6630:0x3d7a34,1));
+      cone.position.set(tx,sy+3.1,tz); cone.castShadow=false; world.add(cone);
+    }
+  }
+  /* turnaround discs at both ends */
+  [pts[0],pts[pts.length-1]].forEach(function(p){
+    var disc=new THREE.Mesh(new THREE.CircleGeometry(7.4,28),asphalt);
+    disc.rotation.x=-Math.PI/2; disc.position.set(p.x,p.y+.02,p.z);
+    disc.receiveShadow=true; world.add(disc);
+  });
+  /* viewpoint pullout on the sea side, hero sports car parked facing the sunset sea */
+  var vf=frame(20);
+  var vx=vf.p.x+vf.nx*8.6, vz=vf.p.z+vf.nz*8.6;
+  var deck=box(world,9.5,.5,15,mat(0x8d8578,.95),vx,vf.p.y-.25,vz,vf.yaw);
+  deck.receiveShadow=true;
+  sportsCar(vx+vf.nx*1.2,vz+vf.nz*1.2,vf.yaw+Math.PI,0xe86a1e,vf.p.y);
+  bigSign(176,104,.5,'समुद्र पहाडी बाटो','COASTAL MOUNTAIN ROAD · Nordhavn','#1f6a8a',6.2);
+  roadSign(179,58,.5,'दृश्य स्थल →','VIEWPOINT · समुद्र','#1f6a8a');
+  /* three Vayra GT sports cars driving the coastal road, left-hand traffic */
+  var routePts=[];
+  for(var i3=0;i3<=36;i3++){ var q3=ptAt(i3/36); routePts.push([q3[0]-1.85,q3[1],q3[2]+.04]); }
+  for(var i4=36;i4>=0;i4--){ var q4=ptAt(i4/36); routePts.push([q4[0]+1.85,q4[1],q4[2]+.04]); }
+  var coastRoute=routeCurve(routePts,0);
+  [[0xe86a1e,10],[0xc92b20,150],[0x1d3a6e,290]].forEach(function(cfg,ci){
+    var sc=sportsCar(0,0,0,cfg[0],0);
+    addVehicle(sc,coastRoute,{s:cfg[1],speed:11,cruise:17.5-ci*1.2,
+      accel:4.2,brake:5.2,lat:4.6,
+      slowZones:[[186,-60,26,9],[184,98,24,7],[184,-172,24,7]]});
+  });
+  EXTRA_STOPS.push({name:'समुद्र पहाडी बाटो',sub:'COASTAL ROAD · sports car · समुद्र',
+    pos:[168,52],yaw:-.85,pitch:.03,
+    cap:'समुद्र पहाडी बाटो — एकतिर हरियो पहाड, अर्कोतिर समुद्र। Belsarin का आफ्नै Vayra GT sports car घुमाउरो किनारा बाटोमा कुद्छन्।'});
+})();
+
 /* ---------- eight capitals: bus park, bus + cars on the town roads ---------- */
 var parkOffset={forest:[36,36],water:[-36,-36],ai:[-38,38],farm:[40,34],
   industry:[36,36],island:[-36,36],art:[-36,36],desert:[52,44]};
