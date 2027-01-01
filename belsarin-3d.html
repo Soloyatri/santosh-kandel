@@ -7843,8 +7843,106 @@ collRect(-70.8,-61.2,-67.4,-60.6);
 bigSign(-68,-56.5,.4,'Orven जलविद्युत्','पानीबाट बिजुली','#123a4d',4.6);
 stander(-67.5,-58.5,-.6,0x3a6ea8);
 
-/* ================= गाउँहरू ================= */
-function village(cx,cz,name,sub,shopName,pi){
+/* ================= गाउँहरू =================
+   Reference feeling (Santosh, 2027-01-01): real villages are not one type —
+   German red-roof village in green fields, stone cobble lanes with flower
+   pots, Japanese steep thatch houses by rice paddies and a stream, snow
+   village with warm lit windows, houses along a river. Each Belsarin
+   country keeps its own village style, in Belsarin's own way. */
+function villageStyle(cx,cz,style,pi){
+  var conf={
+    nepal:{walls:[0xe8dcc2,0xd9b98a,0xc98d5a,0xf2e3c8],roof:M.slate,roofH:1.5,trees:'pine'},
+    japan:{walls:[0x8a6a4e,0xa8845e,0x6e5138,0xc9a87a],roof:mat(0x7a5c38,.98),roofH:2.6,trees:'sakura'},
+    snow:{walls:[0x6e5138,0x8a6a4e,0x5a4230,0xa8845e],roof:mat(0xf4f7fa,.85),roofH:2.7,trees:'pine'},
+    river:{walls:[0xf2e3c8,0xe8a0a0,0xa8c8e8,0xf2d38a],roof:M.terra,roofH:1.6,trees:'tree'},
+    jungle:{walls:[0xc9a87a,0xb89a6a,0xe0cfa8,0xa8845e],roof:mat(0x6e5636,.98),roofH:2.2,trees:'jungle'},
+    canal:{walls:[0xf2e8d8,0xe8c8a8,0xd9b98a,0xf7ead2],roof:M.slate,roofH:1.9,trees:'tree'},
+    modern:{walls:[0xe8eef2,0xd8e4ea,0xf2ead8,0xc9d8e2],roof:M.slate,roofH:1.3,trees:'sakura'},
+    farm:{walls:[0xf7ead2,0xe8dcc2,0xf2d38a,0xe8a0a0],roof:M.terra,roofH:1.8,trees:'tree'},
+    german:{walls:[0xf7f0e0,0xe8dcc2,0xf2e3c8,0xd9c9a8],roof:M.terra,roofH:2.0,trees:'tree'},
+    island:{walls:[0xffffff,0xf2f7fa,0xe8f2f7,0xffffff],roof:mat(0x2e7d9a,.8),roofH:1.4,trees:'palm'},
+    stone:{walls:[0xc9b898,0xb8a888,0xd9c9a8,0xa89880],roof:M.terra,roofH:1.7,trees:'tree'},
+    desert:{walls:[0xe8d8b8,0xdcc49a,0xf2e3c8,0xe0cfa8],roof:null,roofH:0,trees:'palm'}
+  }[style]||{};
+  /* extra small houses round the village edge, like a real clustered gau */
+  var spots=[[-12.5,-10.5,0],[12.5,-10.5,0],[-12.5,10.5,Math.PI],[12.5,10.5,Math.PI],[0,-12,0]];
+  spots.forEach(function(s,i){
+    var x=cx+s[0], z=cz+s[1], ry=s[2], w=4.3, d=4.6, h=3.4+((i+pi)%3)*.7;
+    var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; world.add(g);
+    box(g,w+.3,.5,d+.3,M.stoneDark,0,.25,0);
+    box(g,w,h,d,mat(conf.walls[(i+pi)%4],.94),0,h/2+.3,0);
+    if (style==='german'||style==='stone'){ /* timber/stone detail on front */
+      box(g,w,.16,.08,M.woodDark,0,h*.62,d/2+.05).castShadow=false;
+      box(g,.16,h,.08,M.woodDark,-w/4,h/2+.3,d/2+.05).castShadow=false;
+      box(g,.16,h,.08,M.woodDark,w/4,h/2+.3,d/2+.05).castShadow=false;
+    }
+    if (conf.roof) roof(g,w+.8,conf.roofH,d+.8,conf.roof,0,h+.3,0);
+    else { box(g,w+.5,.28,d+.5,mat(0xc9ae7e,.95),0,h+.42,0); /* flat desert roof */
+      box(g,w+.5,.5,.18,mat(0xdcc49a,.95),0,h+.6,d/2+.16); }
+    if (style==='snow') roof(g,w+.5,.35,d+.5,mat(0xffffff,.8),0,h+.3+conf.roofH-.32,0);
+    box(g,.95,2,.12,M.woodDark,0,1.3,d/2+.05);
+    [-1,1].forEach(function(sd){
+      var win=box(g,.72,.85,.08,new THREE.MeshStandardMaterial({color:0xffd98a,
+        emissive:0xffb84d,emissiveIntensity:style==='snow'?.95:.45,roughness:.4}),sd*w/4,2.05,d/2+.05);
+      win.castShadow=false;
+      box(g,.9,.2,.3,M.wood,sd*w/4,1.52,d/2+.18).castShadow=false; /* flower box */
+      sph(g,.24,M.leaf,sd*w/4,1.72,d/2+.2,1.4,.6,.7).castShadow=false;
+      sph(g,.08,mat([0xd94f6a,0xf2c230,0xe86a4a][(i+pi)%3],.7),sd*w/4+.25,1.86,d/2+.28).castShadow=false;
+    });
+    collRectLocal(x,z,ry,-w/2,w/2,-d/2,d/2,'house');
+  });
+  /* stone walls + flower pots along the lane (stone-village reference) */
+  [-3.4,3.4].forEach(function(dz){
+    box(world,24,.55,.4,M.stone,cx,.28,cz+dz).castShadow=false;
+    for(var i=0;i<7;i++){
+      var px=cx-10.5+i*3.5;
+      cyl(world,.3,.24,.5,mat(0xa85a3e,.9),px,.8,cz+dz,9).castShadow=false;
+      sph(world,.34,M.leaf,px,1.22,cz+dz,1.2,.7,1.2).castShadow=false;
+      sph(world,.1,mat([0xd94f6a,0xf2c230,0xe86a4a,0xc95e7a][(i+pi)%4],.7),px+.2,1.42,cz+dz).castShadow=false;
+    }
+  });
+  /* stream / canal / rice paddies / sand, by country */
+  if (style==='japan'||style==='river'||style==='canal'||style==='modern'){
+    var st=plane(world,34,2.4,new THREE.MeshStandardMaterial({color:0x4e94b8,roughness:.16,metalness:.25}),cx,0.045,cz+14.6,0,-Math.PI/2);
+    st.receiveShadow=true;
+    box(world,34,.4,.5,M.stone,cx,.2,cz+13.2).castShadow=false;
+    box(world,34,.4,.5,M.stone,cx,.2,cz+16).castShadow=false;
+    box(world,2.2,.22,3.6,M.wood,cx-4,.42,cz+14.6); /* small bridge over the stream */
+    if (style==='japan'||style==='modern')
+      for(var p=0;p<4;p++){
+        var pd=plane(world,7.4,5.4,new THREE.MeshStandardMaterial(
+          {color:[0x8fbf5a,0xa9cf6e,0x7ab54e,0x9fc98a][p%4],roughness:p%2?.2:.85,metalness:p%2?.2:0}),
+          cx-12+p*8,0.04,cz-16.5,0,-Math.PI/2);
+        pd.receiveShadow=true;
+      }
+  }
+  if (style==='desert'){
+    plane(world,38,34,mat(0xe2c88e,1),cx,0.02,cz,0,-Math.PI/2).receiveShadow=true;
+    cyl(world,1.1,1.3,.8,M.stone,cx+6,.4,cz+12,14); /* oasis well */
+    var ww=new THREE.Mesh(new THREE.CircleGeometry(.95,16),
+      new THREE.MeshStandardMaterial({color:0x3d86ad,roughness:.18}));
+    ww.rotation.x=-Math.PI/2; ww.position.set(cx+6,.82,cz+12); world.add(ww);
+    camel(cx-9,cz+13,.7);
+  }
+  if (style==='snow')
+    plane(world,38,34,mat(0xeef3f8,.9),cx,0.025,cz,0,-Math.PI/2).receiveShadow=true;
+  if (style==='island') boat(cx+15,cz+15,.7,0x2e7d9a,.8);
+  if (style==='farm'||style==='german')
+    for(var hs=0;hs<3;hs++){
+      var hay=new THREE.Mesh(new THREE.ConeGeometry(1.15,2.2,12),mat(0xd9bc5e,1));
+      hay.position.set(cx-14+hs*3.2,1.1,cz+15.5); hay.castShadow=true; world.add(hay);
+    }
+  /* trees that belong to the place */
+  var tp=[[-15,-4],[15,-4],[-15,5],[15,6],[-6,13.5],[7,-13.5]];
+  tp.forEach(function(s,i){
+    if (conf.trees==='palm') palm(cx+s[0],cz+s[1],1+((i+pi)%3)/8);
+    else if (conf.trees==='sakura') sakura(cx+s[0],cz+s[1],.95);
+    else if (conf.trees==='pine') pine(cx+s[0],cz+s[1],1.25);
+    else if (conf.trees==='jungle') jungleTree(cx+s[0],cz+s[1],1.05,i+pi);
+    else tree(cx+s[0],cz+s[1],1.05,i%3===0);
+  });
+}
+function village(cx,cz,name,sub,shopName,pi,style){
   townSlab(cx,cz,30,26,0x93a06e,0.0);
   roadX(cz,cx-13,cx+13,5.4,stoneTex,0.03);
   bigSign(cx-11,cz-4.5,Math.PI/2.5,name,sub,'#1f4d3a',4.4);
@@ -7860,40 +7958,69 @@ function village(cx,cz,name,sub,shopName,pi){
   animal(cx+9,cz+9,.8,'goat',0xd9cbb2); animal(cx+11,cz+10.5,2.1,'sheep',0xf2ead8);
   stander(cx-4.5,cz-3.4,0,coatColors[pi%coatColors.length],.95);
   stander(cx+3,cz+3.8,Math.PI,coatColors[(pi+3)%coatColors.length],.78);
+  villageStyle(cx,cz,style||'nepal',pi);
 }
-village(-60,80,'Vharqis गाउँ','चिया · खेतबारी','चिया पसल',2);
-village(55,80,'Tolvrek गाउँ','विद्यालय · खेतबारी','विद्यालय',5);
-village(88,-38,'Kestvane गाउँ','माछा · बारी','माछा पसल',8);
-village(-55,-60,'Qalvune गाउँ','बाँधछेउ गाउँ','चिया घर',11);
+village(-60,80,'Vharqis गाउँ','चिया · खेतबारी','चिया पसल',2,'nepal');
+village(55,80,'Tolvrek गाउँ','विद्यालय · धान खेत · खोला','विद्यालय',5,'japan');
+village(88,-38,'Kestvane गाउँ','माछा · नदी किनारा','माछा पसल',8,'river');
+village(-55,-60,'Qalvune गाउँ','बाँधछेउ · हिउँ गाउँ','चिया घर',11,'snow');
 
 /* ===== प्रकृति: जङ्गल · पहाड गह्रा · तराई साल वन र धान खेत =====
    Orven follows Nepal's logic: Himalaya north, green hills in the middle,
    flat Terai with sal forest and rice fields in the south. Silvara is the
    deep jungle country. Layered canopy + undergrowth, not single trees. */
 function jungleTree(x,z,s,tone){
+  /* layered like a real jungle: emergent crown high above, mid canopy,
+     understorey shrubs and ferns at the floor, vines hanging down */
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=(x*7+z*13)%6.28; world.add(g);
-  cyl(g,0.14*s,0.3*s,3.4*s,M.trunk,0,1.7*s,0,8);
+  var tall=(tone%4===0)?1.45:1; /* some trees rise above the rest */
+  cyl(g,0.14*s,0.34*s,3.6*s*tall,M.trunk,0,1.8*s*tall,0,8);
+  cyl(g,0.36*s,0.5*s,.7*s,mat(0x4a5a3a,1),0,.35*s,0,8).castShadow=false; /* mossy root flare */
   var mats=[M.leaf,M.leaf2,M.leaf3];
-  sph(g,1.7*s,mats[tone%3],0,4.4*s,0,1.25,0.82,1.25);
-  sph(g,1.25*s,mats[(tone+1)%3],1.0*s,3.7*s,0.4*s,1.1,0.75,1.1);
-  sph(g,1.15*s,mats[(tone+2)%3],-1.0*s,3.9*s,-0.4*s,1.1,0.75,1.1);
-  sph(g,0.8*s,mats[tone%3],0.3*s,0.55*s,0.7*s,1.3,0.6,1.3).castShadow=false; /* undergrowth */
+  sph(g,1.7*s,mats[tone%3],0,4.5*s*tall,0,1.3,0.8,1.3);
+  sph(g,1.25*s,mats[(tone+1)%3],1.05*s,3.7*s,0.4*s,1.15,0.72,1.15);
+  sph(g,1.15*s,mats[(tone+2)%3],-1.05*s,3.95*s,-0.4*s,1.15,0.72,1.15);
+  sph(g,0.95*s,mats[(tone+1)%3],0.2*s,2.7*s,-0.9*s,1.2,0.65,1.2).castShadow=false; /* understorey layer */
+  sph(g,0.8*s,mats[tone%3],0.3*s,0.55*s,0.7*s,1.35,0.6,1.35).castShadow=false; /* fern/undergrowth */
+  sph(g,0.6*s,mats[(tone+2)%3],-0.75*s,0.45*s,0.55*s,1.3,0.55,1.3).castShadow=false;
+  if(tone%3===0){ /* hanging vine */
+    var vine=cyl(g,0.025*s,0.035*s,2.4*s,mat(0x3d6a2e,1),1.15*s,2.6*s,0.5*s,5);
+    vine.castShadow=false;
+    sph(g,0.3*s,M.leaf2,1.15*s,1.45*s,0.5*s,1,1.3,1).castShadow=false;
+  }
   return g;
 }
 function junglePatch(cx,cz,rx,rz,n,seed){
+  /* dark damp forest floor under the canopy */
+  var floor=new THREE.Mesh(new THREE.CircleGeometry(1,26),mat(0x39512e,1));
+  floor.rotation.x=-Math.PI/2; floor.position.set(cx,0.018,cz);
+  floor.scale.set(rx+4,rz+4,1); floor.receiveShadow=true; world.add(floor);
   for(var i=0;i<n;i++){
     var a=(i*2.399+seed)%6.283, rr=Math.sqrt(((i*37+seed*11)%100)/100);
     var x=cx+Math.cos(a)*rx*rr, z=cz+Math.sin(a)*rz*rr;
     jungleTree(x,z,0.95+((i*13+seed)%10)/11,i+seed);
-    if(i%3===0) sph(world,0.55,M.leaf3,x+1.3,0.4,z+0.8,1.4,0.65,1.4).castShadow=false;
+    if(i%2===0) sph(world,0.55,M.leaf3,x+1.3,0.4,z+0.8,1.45,0.65,1.45).castShadow=false;
+    if(i%7===0){ /* fallen log / rock on the floor */
+      var log=cyl(world,.22,.26,2.6,mat(0x5a4632,1),x-1.6,.24,z+1.2,8);
+      log.rotation.z=Math.PI/2; log.rotation.y=a; log.castShadow=false;
+    }
+  }
+  /* mist hanging between the layers — soft sprites at three heights */
+  for(var m=0;m<14;m++){
+    var ma=(m*2.399+seed*3)%6.283, mr=Math.sqrt(((m*41+seed)%100)/100);
+    var mist=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTex,color:0xeaf3f2,
+      transparent:true,opacity:.16+(m%3)*.06,depthWrite:false}));
+    mist.position.set(cx+Math.cos(ma)*rx*mr,1.6+(m%3)*1.9,cz+Math.sin(ma)*rz*mr);
+    mist.scale.set(13+(m%4)*3.5,4.2+(m%3)*1.4,1);
+    world.add(mist);
   }
 }
 /* Orven river jungle west of Lioraven + Silvara deep jungle around Saelomi */
-junglePatch(-48,34,15,17,64,3);
-junglePatch(-512,-112,30,26,80,7);
-junglePatch(-408,-8,30,26,80,11);
-junglePatch(-512,2,28,24,64,17);
-junglePatch(-408,-112,28,24,64,23);
+junglePatch(-48,34,15,17,84,3);
+junglePatch(-512,-112,30,26,105,7);
+junglePatch(-408,-8,30,26,105,11);
+junglePatch(-512,2,28,24,84,17);
+junglePatch(-408,-112,28,24,84,23);
 bigSign(-38,22,0.7,'जङ्गल','घना वन · चराको आवाज','#1f4d3a',5);
 bigSign(-496,-84,0.5,'Silvara जङ्गल','घना हरियो वन','#1f6a3a',5.4);
 /* hill terraces: stepped rice/maize fields climbing the green hills */
@@ -8476,7 +8603,12 @@ COUNTRIES.forEach(function(c,ci){
   bigSign(c.x-100-13,c.z+100-21,.6,'चर्च','छुट्टै · शान्त',c.bg,3.6);
   landmark(c);
   airport(c,c.x,c.z-138);
-  village(c.x-58,c.z+72,c.village+' गाउँ','खेतबारी · चिया','चिया पसल',ci*2+3);
+  var vStyle={forest:'jungle',water:'canal',ai:'modern',farm:'farm',
+    industry:'german',island:'island',art:'stone',desert:'desert'}[c.kind]||'nepal';
+  var vSub={forest:'वन गाउँ · चिया',water:'नहर गाउँ · डुङ्गा',ai:'खोला · धान खेत गाउँ',
+    farm:'खेतबारी गाउँ',industry:'रातो छाना गाउँ',island:'समुद्र किनारा गाउँ',
+    art:'ढुङ्गा गल्ली · फूल गाउँ',desert:'मरुभूमि · खजुर गाउँ'}[c.kind]||'खेतबारी · चिया';
+  village(c.x-58,c.z+72,c.village+' गाउँ',vSub,'चिया पसल',ci*2+3,vStyle);
   /* moving capital traffic is built with the bus parks below */
   /* nature between towns */
   for(var ni=0;ni<10;ni++){
