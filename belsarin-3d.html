@@ -4962,11 +4962,14 @@ try{
   if (dbg0) softwareGL=/swiftshader|llvmpipe|software/i.test(String(tgl.getParameter(dbg0.UNMASKED_RENDERER_WEBGL)));
   var lose0=tgl&&tgl.getExtension('WEBGL_lose_context'); if(lose0) lose0.loseContext();
 }catch(e){}
-var mobileLight = window.innerWidth<700 || (navigator.deviceMemory && navigator.deviceMemory<=4);
+var mobileLight = window.innerWidth<700 || (navigator.deviceMemory && navigator.deviceMemory<=4) ||
+  ((navigator.maxTouchPoints||0)>0 && window.innerWidth<1100 && window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
 var renderer;
-try{ renderer = new THREE.WebGLRenderer({antialias:!softwareGL, powerPreference:mobileLight?'default':'high-performance'}); }
+try{ renderer = new THREE.WebGLRenderer({antialias:!softwareGL&&!mobileLight, powerPreference:mobileLight?'default':'high-performance', stencil:false}); }
 catch(e1){ renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:'default', failIfMajorPerformanceCaveat:false}); }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, mobileLight?1.15:1.6));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, mobileLight?1:1.6));
+/* adaptive quality: if the phone struggles, step down instead of lagging */
+var perfQ={level:0,ema:16,lastChange:0,cullFactor:1};
 renderer.setSize(window.innerWidth, window.innerHeight);
 var lowPower=false;
 try{
@@ -4980,7 +4983,7 @@ try{
   }
 }catch(e){}
 renderer.shadowMap.enabled = !softwareGL; /* real sun shadows on phone too; contact shadows add grounding */
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = mobileLight ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -5016,14 +5019,14 @@ scene.add(hemi);
 var sun = new THREE.DirectionalLight(0xffdfae, 3.15);
 sun.position.set(70, 80, 25);
 sun.castShadow = !softwareGL;
-var shadowSize = lowPower ? 1024 : (mobileLight ? 1536 : 2048);
+var shadowSize = lowPower ? 1024 : (mobileLight ? 1024 : 2048);
 sun.shadow.mapSize.set(shadowSize, shadowSize);
 sun.shadow.camera.left=-75; sun.shadow.camera.right=75;
 sun.shadow.camera.top=85; sun.shadow.camera.bottom=-85;
 sun.shadow.camera.near=10; sun.shadow.camera.far=280;
 sun.shadow.bias=-0.00018;
 sun.shadow.normalBias=0.035;
-sun.shadow.radius=3;
+sun.shadow.radius=mobileLight?1:3;
 sun.target.position.set(0,0,-12);
 scene.add(sun); scene.add(sun.target);
 var fill = new THREE.DirectionalLight(0xcfe2ff, 0.42);
@@ -5044,8 +5047,8 @@ var sky = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 14), new THREE.Shader
     ' float sd=max(dot(d,sunDir),0.0);' +
     ' c+=vec3(1.0,.78,.48)*(pow(sd,220.0)*1.15+pow(sd,18.0)*.20)*(1.0-eve*.85);' + /* sun disc glow + warm halo */
     ' c=mix(c,bot,pow(1.0-abs(h),9.0)*.55);' + /* horizon haze */
-    ' if(h>0.03){ vec2 cp=d.xz/(h+.22)*1.35; float cl=noise(cp)*.55+noise(cp*2.7)*.30+noise(cp*6.1)*.15;' +
-    '  float cover=smoothstep(.58,.78,cl)*smoothstep(.03,.20,h)*.5;' +
+    (mobileLight ? ' if(h>0.03){ vec2 cp=d.xz/(h+.22)*1.35;' : ' if(h>0.03){ vec2 cp=d.xz/(h+.22)*1.35; float cl=noise(cp)*.55+noise(cp*2.7)*.30+noise(cp*6.1)*.15;') +
+    (mobileLight ? '  float cover=smoothstep(.58,.78,noise(cp))*.42*smoothstep(.03,.20,h);' : '  float cover=smoothstep(.58,.78,cl)*smoothstep(.03,.20,h)*.5;') +
     '  vec3 cloudCol=mix(vec3(1.02,1.0,.98),vec3(.42,.40,.52),eve);' +
     '  cloudCol*= .88+.24*sd; c=mix(c,cloudCol,cover); }' +
     ' gl_FragColor=vec4(c,1.0); }'
@@ -5055,12 +5058,12 @@ scene.add(sky);
 
 /* ---------- canvas texture helpers ---------- */
 function makeTex(w,h,draw,repeat){
-  if (mobileLight && w>340){ w=Math.round(w*.72); h=Math.round(h*.72); }
+  if (mobileLight && w>340){ w=Math.round(w*.58); h=Math.round(h*.58); }
   var c=document.createElement('canvas'); c.width=w; c.height=h;
   draw(c.getContext('2d'), w, h);
   var t=new THREE.CanvasTexture(c);
   if (THREE.SRGBColorSpace!==undefined) t.colorSpace=THREE.SRGBColorSpace;
-  t.anisotropy=Math.min(mobileLight?4:8, renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(mobileLight?2:8, renderer.capabilities.getMaxAnisotropy());
   if (repeat){ t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(repeat[0],repeat[1]); }
   return t;
 }
@@ -11294,7 +11297,7 @@ function updateFlags(t){
     function tex(can,srgb){
       var t=new THREE.CanvasTexture(can);
       if(srgb && THREE.SRGBColorSpace!==undefined) t.colorSpace=THREE.SRGBColorSpace;
-      t.anisotropy=Math.min(mobileLight?4:8,renderer.capabilities.getMaxAnisotropy());
+      t.anisotropy=Math.min(mobileLight?2:8,renderer.capabilities.getMaxAnisotropy());
       t.wrapS=t.wrapT=THREE.RepeatWrapping;
       if(repeat) t.repeat.set(repeat[0],repeat[1]);
       return t;
@@ -12728,9 +12731,26 @@ function animateFrame(){
   var now=performance.now();
   if (softwareGL && now-(animate._lastRender||0)<55){ requestAnimationFrame(animate); return; }
   animate._lastRender=now;
-  if (frameNo%16===1) renderer.shadowMap.needsUpdate=true;
-  var dt=Math.min((now-lastNow)/1000,.08);
+  var rawDtMs=now-lastNow;
+  var dt=Math.min(rawDtMs/1000,.08);
   lastNow=now; elapsed+=dt;
+  /* adaptive quality governor: slow phone -> lighter render, automatically */
+  if (rawDtMs>4 && rawDtMs<120) perfQ.ema=perfQ.ema*.92+rawDtMs*.08;
+  if (frameNo>120 && now-perfQ.lastChange>3500){
+    if (perfQ.ema>29 && perfQ.level<3){
+      perfQ.level++; perfQ.lastChange=now; perfQ.ema=22;
+      if (perfQ.level===1){ renderer.setPixelRatio(mobileLight?.85:1.25); renderer.setSize(window.innerWidth,window.innerHeight); }
+      if (perfQ.level===2){ sun.castShadow=false; perfQ.cullFactor=.84; cullStatic(); }
+      if (perfQ.level===3){ renderer.setPixelRatio(.7); renderer.setSize(window.innerWidth,window.innerHeight); perfQ.cullFactor=.7; cullStatic(); }
+      showCaption('⚡ छिटो mode — Fast mode '+perfQ.level+' (phone अनुसार आफैँ मिल्यो)');
+    } else if (perfQ.ema<14.5 && perfQ.level>0 && now-perfQ.lastChange>16000){
+      perfQ.level--; perfQ.lastChange=now; perfQ.ema=18;
+      if (perfQ.level===0){ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileLight?1:1.6)); sun.castShadow=!softwareGL; perfQ.cullFactor=1; }
+      if (perfQ.level===1){ sun.castShadow=!softwareGL; perfQ.cullFactor=1; }
+      if (perfQ.level===2){ renderer.setPixelRatio(mobileLight?.85:1.25); perfQ.cullFactor=.84; }
+      renderer.setSize(window.innerWidth,window.innerHeight); cullStatic();
+    }
+  }
   var t=elapsed;
 
   /* evening transition */
@@ -12811,7 +12831,7 @@ function animateFrame(){
   }
 
   /* life */
-  updateFlags(t);
+  if (!mobileLight || frameNo%2===0) updateFlags(t);
   var fp=orvenFlag.geometry.attributes.position;
   for(var i=0;i<fp.count;i++){
     var bx=flagBase[i*3];
@@ -12840,6 +12860,7 @@ function animateFrame(){
   walkers.forEach(function(w){
     w.g.visible=Math.hypot(w.x-player.pos.x,w.z-player.pos.z)<48;
     w.z+=w.dir*w.speed*dt;
+    if (!w.g.visible){ w.g.position.z=w.z; return; }
     if ((w.dir>0&&w.z>w.z1)||(w.dir<0&&w.z<w.z0)) w.dir*=-1;
     w.phase+=dt*w.speed*3.6;                       /* stride tied to speed: feet don't slide */
     var sw=Math.sin(w.phase), sw2=Math.sin(w.phase+Math.PI);
@@ -12860,6 +12881,7 @@ function animateFrame(){
   });
   standers.forEach(function(s){
     s.g.visible=Math.hypot(s.g.position.x-player.pos.x,s.g.position.z-player.pos.z)<48;
+    if (!s.g.visible) return;
     s.g.rotation.y=s.ry+Math.sin(t*.4+s.phase)*.07;
     s.g.position.y=Math.sin(t*1.5+s.phase)*.008;
     s.g.rotation.z=Math.sin(t*.8+s.phase)*.012;
@@ -12888,11 +12910,11 @@ function animateFrame(){
   /* park life: swings, merry-go-round, ducks */
   var parkNear=Math.hypot(player.pos.x+14,player.pos.z+20)<42;
   swingGroup.visible=parkNear; merryGo.visible=parkNear; duckGroup.visible=parkNear;
-  parkSwings.forEach(function(s){
+  if (parkNear) parkSwings.forEach(function(s){
     s.pivot.rotation.x=reduced?0:Math.sin(t*1.9+s.phase)*.42;
   });
-  merryGo.rotation.y=reduced?0:t*.55;
-  ducks.forEach(function(d){
+  if (parkNear) merryGo.rotation.y=reduced?0:t*.55;
+  if (parkNear) ducks.forEach(function(d){
     var da=t*d.sp+d.ph;
     d.g.position.set(-16.3+Math.cos(da)*d.r,.1+Math.sin(t*2.2+d.ph)*.02,-16.9+Math.sin(da)*d.r*.72);
     d.g.rotation.y=Math.atan2(-Math.sin(da),Math.cos(da)*.72)+Math.PI;
@@ -12967,8 +12989,8 @@ function animateFrame(){
   });
   windmills.forEach(function(w){ w.rotation.z+=dt*(reduced?0:.9); });
   falls.forEach(function(f){ f.offset.y-=dt*1.4; });
-  if (frameNo%14===0) drawMinimap();
-  if (frameNo%24===0) cullStatic();
+  if (frameNo%(mobileLight?30:14)===0) drawMinimap();
+  if (frameNo%(mobileLight?18:24)===0) cullStatic();
   /* water sound by distance */
   if (audio&&soundOn&&waterGain){
     var dd=Math.hypot(player.pos.x,player.pos.z-27);
@@ -12982,6 +13004,10 @@ function animateFrame(){
   moonGlow.position.copy(moon.position);
   sunGlow.position.set(player.pos.x+230,120,player.pos.z-90);
   var sunSnapX=Math.round(player.pos.x/12)*12, sunSnapZ=Math.round(player.pos.z/12)*12;
+  if (sunSnapX!==animateFrame._ssx || sunSnapZ!==animateFrame._ssz || frameNo%(mobileLight?90:30)===1){
+    animateFrame._ssx=sunSnapX; animateFrame._ssz=sunSnapZ;
+    renderer.shadowMap.needsUpdate=true;
+  }
   sun.target.position.set(sunSnapX,0,sunSnapZ);
   sun.position.set(sunSnapX+70-115*eveT,80-28*eveT,sunSnapZ+25-55*eveT);
   renderer.render(scene,camera);
@@ -13007,11 +13033,13 @@ function cullStatic(){
       obj.getWorldPosition(wp);
       var rad=6;
       if (obj.geometry){ if(!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-        if (obj.geometry.boundingSphere) rad=Math.min(90,obj.geometry.boundingSphere.radius); }
+        if (obj.geometry.boundingSphere){ rad=Math.min(120,obj.geometry.boundingSphere.radius);
+          var bc=obj.geometry.boundingSphere.center.clone().applyMatrix4(obj.matrixWorld);
+          wp.x=bc.x; wp.z=bc.z; } }
       staticCull.push({o:obj,x:wp.x,z:wp.z,r:rad});
     });
   }
-  var cd=(softwareGL?140:(mobileLight?145:240)) + (camCur?camCur.h*1.1:0);
+  var cd=((softwareGL?140:(mobileLight?122:240)) + (camCur?camCur.h*(mobileLight?.92:1.1):0)) * perfQ.cullFactor;
   for(var i=0;i<staticCull.length;i++){
     var it=staticCull[i];
     var dx=it.x-player.pos.x, dz=it.z-player.pos.z, lim=cd+it.r;
@@ -13027,7 +13055,7 @@ function cullStatic(){
     mats.forEach(function(m){
       if (!m || seen.has(m) || !m.isMeshStandardMaterial) return;
       seen.add(m);
-      if (m.map && !m.bumpMap){ m.bumpMap=m.map; m.bumpScale=.55; }
+      if (!mobileLight && m.map && !m.bumpMap){ m.bumpMap=m.map; m.bumpScale=.55; }
       var blue=m.color && m.color.b>m.color.r+.12 && m.color.b>m.color.g+.04;
       if (blue && m.roughness<=.3 && !m.map){ /* water / glass: reflective, not matte plastic */
         m.roughness=Math.min(m.roughness,.14); m.metalness=Math.min(m.metalness,.08);
