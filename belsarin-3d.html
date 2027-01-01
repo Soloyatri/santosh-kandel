@@ -118,6 +118,9 @@
     #startCard .row{ flex-wrap:nowrap; }
     #startCard .bigbtn{ min-height:46px; padding:9px 13px; font-size:14.5px; white-space:nowrap; }
   }
+#walletChip{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:30;padding:7px 16px;border-radius:999px;font-weight:800;font-size:15px}
+#buyBtn{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:31;display:none;padding:13px 22px;border:0;border-radius:999px;background:#1f7a4d;color:#fff;font-size:16px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer}
+#buyBtn.show{display:block}
 </style>
 </head>
 <body>
@@ -166,6 +169,8 @@
 </div>
 
 <button id="bellBtn">घण्टी बजाऊ</button>
+<div id="walletChip" class="plate">💰 NPR <span id="walletAmt">१०,०००</span></div>
+<button id="buyBtn"></button>
 
 <div id="controls">
   <div id="joyBase"><div id="joyKnob"></div><div class="lbl">हिँड्न</div></div>
@@ -5508,6 +5513,104 @@ function goodsCrates(parent,x,z,n,palette){
     }
   }
 }
+
+/* ===== enterable shops: hollow ground floor, counter, buyable goods (NPR) ===== */
+var collRects=[], collCircles=[], houseRects=[], shopItems=[], countryAnimated=[];
+function collRect(x0,x1,z0,z1,kind){
+  var r={x0:Math.min(x0,x1),x1:Math.max(x0,x1),z0:Math.min(z0,z1),z1:Math.max(z0,z1)};
+  collRects.push(r); if(kind==='house') houseRects.push(r); return r;
+}
+function collRectLocal(x,z,ry,lx0,lx1,lz0,lz1,kind){
+  var c=Math.cos(ry),sn=Math.sin(ry),xs=[],zs=[];
+  [[lx0,lz0],[lx0,lz1],[lx1,lz0],[lx1,lz1]].forEach(function(q){
+    xs.push(x+q[0]*c+q[1]*sn); zs.push(z-q[0]*sn+q[1]*c);
+  });
+  var r=collRect(Math.min.apply(null,xs),Math.max.apply(null,xs),
+                  Math.min.apply(null,zs),Math.max.apply(null,zs),kind);
+  r.obb={ox:x,oz:z,ry:ry,lx0:lx0,lx1:lx1,lz0:lz0,lz1:lz1};
+  return r;
+}
+/* walls with a real door gap in the middle of the front (+z local) */
+function shopWallRects(x,z,ry,w,d){
+  collRectLocal(x,z,ry,-w/2,-0.85,d/2-0.28,d/2+0.05,'house');
+  collRectLocal(x,z,ry, 0.85, w/2,d/2-0.28,d/2+0.05,'house');
+  collRectLocal(x,z,ry,-w/2,-w/2+0.3,-d/2,d/2,'house');
+  collRectLocal(x,z,ry, w/2-0.3,w/2,-d/2,d/2,'house');
+  collRectLocal(x,z,ry,-w/2,w/2,-d/2,-d/2+0.3,'house');
+  collRectLocal(x,z,ry,-w*0.42,w*0.42,0.45,1.25); /* counter */
+}
+function shopGoods(name){
+  if(/सुन/.test(name)) return [['सुनको औंठी',9500,0xd9a441],['चाँदीको सिक्री',3200,0xc8ccd2],['मोती माला',1800,0xf2ead8]];
+  if(/औषधि/.test(name)) return [['औषधि',250,0x7ac9a8],['भिटामिन',450,0xf2c230],['ब्यान्डेज',120,0xf2f2f2]];
+  if(/मोबाइल|रोबोट/.test(name)) return [['मोबाइल मर्मत',800,0x3a6ea8],['चार्जर',650,0x333a42],['इयरफोन',1200,0xe8e2d4]];
+  if(/बैंक/.test(name)) return [['खाता खोल्ने',1000,0x2e9b7a],['ATM कार्ड',500,0x3a6ea8],['पासबुक',100,0xf2ead8]];
+  if(/होटल|रेस्टुरेन्ट|क्याफे|बेकरी|चिया/.test(name)) return [['खाना',300,0xe07a2e],['चिया',50,0xb84a3a],['रोटी',80,0xd9a441]];
+  var k=shopKind(name);
+  if(k==='books') return [['किताब',350,0x3a6ea8],['कापी',120,0xf2ead8],['कलम',80,0xc93b32]];
+  if(k==='cloth') return [['कुर्ता',1800,0x8a5aa8],['टोपी',450,0x44586e],['सल',900,0xc95e7a]];
+  if(k==='produce') return [['तरकारी',150,0x5aa84a],['फलफूल',300,0xe86a2a],['चामल बोरा',1200,0xe8e2d4]];
+  if(k==='jars') return [['चिया',50,0xb84a3a],['मसला',250,0xf2c230],['बिस्कुट',100,0xc98d5a]];
+  return [['सामान',500,0x3d7a52],['झोला',800,0xc9762e],['खेलौना',650,0xd94f6a]];
+}
+/* interior: floor, warm walls, shelf wall, counter, shopkeeper, priced goods */
+function shopInterior(g,w,d,shop,x,z,ry){
+  var floor=plane(g,w-0.4,d-0.4,mat(0x9a7a52,.95),0,0.04,0,0,-Math.PI/2);
+  floor.receiveShadow=true;
+  var ceil=plane(g,w-0.3,d-0.3,new THREE.MeshStandardMaterial({color:0xf2e6ce,roughness:.95,side:THREE.DoubleSide}),0,3.05,0,0,Math.PI/2);
+  ceil.castShadow=false;
+  var wallIn=new THREE.MeshStandardMaterial({color:0xf0dfc2,roughness:.95,side:THREE.DoubleSide});
+  plane(g,w-0.4,3.05,wallIn,0,1.52,-d/2+0.32);
+  plane(g,d-0.4,3.05,wallIn,-w/2+0.32,1.52,0,Math.PI/2);
+  plane(g,d-0.4,3.05,wallIn, w/2-0.32,1.52,0,-Math.PI/2);
+  /* shelf wall full of goods */
+  var shelf=new THREE.Mesh(new THREE.PlaneGeometry(w*0.8,2.1),
+    new THREE.MeshStandardMaterial({map:shelfTex(shopKind(shop)),roughness:.9}));
+  shelf.position.set(0,1.55,-d/2+0.38); g.add(shelf);
+  box(g,w*0.84,0.09,0.4,M.woodDark,0,0.48,-d/2+0.55);
+  /* price board inside */
+  var board=new THREE.Mesh(new THREE.PlaneGeometry(w*0.72,0.62),
+    new THREE.MeshStandardMaterial({map:signTex(shop,'भित्र आउनुहोस् · किन्न F / बटन','#1f4d3a','#f7ead2'),roughness:.85}));
+  board.position.set(0,2.72,-d/2+0.36); g.add(board);
+  /* counter + shopkeeper behind it */
+  box(g,w*0.84,1.0,0.8,M.woodDark,0,0.5,0.85);
+  box(g,w*0.88,0.09,0.9,M.wood,0,1.04,0.85);
+  var keeper=new THREE.Group(); keeper.position.set(w*0.24,0,-0.15); g.add(keeper);
+  cyl(keeper,0.21,0.27,0.95,mat(0x2e6f8e,.9),0,0.95,0,10);
+  sph(keeper,0.21,mat(0xa86b44,.8),0,1.68,0).castShadow=false;
+  cyl(keeper,0.23,0.23,0.12,mat(0x333a42,.9),0,1.86,0,10).castShadow=false;
+  /* hanging lamp */
+  cyl(g,0.02,0.02,0.5,M.iron,0,2.82,0.6,6).castShadow=false;
+  sph(g,0.14,new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffb84d,emissiveIntensity:1.4,roughness:.4}),0,2.52,0.6).castShadow=false;
+  /* buyable goods on the counter, each with a price tag */
+  var goods=shopGoods(shop), c=Math.cos(ry), sn=Math.sin(ry);
+  goods.forEach(function(it,i){
+    var lx=(i-1)*1.45, lz=0.85;
+    box(g,0.52,0.42,0.52,mat(it[2],.65),lx,1.3,lz);
+    box(g,0.56,0.08,0.56,M.woodDark,lx,1.54,lz).castShadow=false;
+    var tag=new THREE.Mesh(new THREE.PlaneGeometry(1.05,0.34),
+      new THREE.MeshStandardMaterial({map:signTex(it[0],'NPR '+it[1],'#f7efdc','#6e1f1a'),roughness:.85,side:THREE.DoubleSide}));
+    tag.position.set(lx,1.82,lz+0.1); g.add(tag);
+    shopItems.push({name:it[0],price:it[1],shop:shop,
+      x:x+lx*c+lz*sn, z:z-lx*sn+lz*c});
+  });
+}
+/* hollow ground floor so people can walk in through the door */
+function shopShell(g,w,h,d,frontMat){
+  var upperH=Math.max(1.2,h-3.1);
+  var body=new THREE.Mesh(new THREE.BoxGeometry(w,upperH,d),frontMat);
+  body.position.y=3.1+upperH/2; body.castShadow=true; body.receiveShadow=true; g.add(body);
+  box(g,w,3.1,0.25,frontMat,0,1.55,-d/2+0.12);
+  box(g,0.25,3.1,d,frontMat,-w/2+0.12,1.55,0);
+  box(g,0.25,3.1,d,frontMat, w/2-0.12,1.55,0);
+  var segW=(w-1.7)/2;
+  box(g,segW,3.1,0.25,frontMat,-(0.85+segW/2),1.55,d/2-0.12);
+  box(g,segW,3.1,0.25,frontMat, (0.85+segW/2),1.55,d/2-0.12);
+  box(g,1.7,0.62,0.25,frontMat,0,2.79,d/2-0.12); /* lintel over door */
+  /* open door leaf, swung inside */
+  var door=box(g,0.82,2.42,0.07,M.woodDark,-1.18,1.21,d/2-0.55);
+  door.rotation.y=0.9;
+}
+
 var buildingSeed=0;
 function oldBuilding(opts){
   var g=new THREE.Group();
@@ -5515,8 +5618,11 @@ function oldBuilding(opts){
   var floors=Math.max(2,Math.round(h/3));
   var facT=facadeTex(opts.base,opts.trim,floors,3,.16,false,(buildingSeed=(buildingSeed+1)%3));
   var frontMat=new THREE.MeshStandardMaterial({map:facT,bumpMap:facT,bumpScale:.35,roughness:.92});
-  var body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),frontMat);
-  body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; g.add(body);
+  if (opts.shop){ shopShell(g,w,h,d,frontMat); shopInterior(g,w,d,opts.shop,opts.x,opts.z,opts.ry||0); }
+  else {
+    var body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),frontMat);
+    body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; g.add(body);
+  }
   /* plainer side + back walls (thin planes, merged with the rest) */
   var sideT=facadeTex(opts.base,opts.trim,floors,2,.08,true);
   var sideMat=new THREE.MeshStandardMaterial({map:sideT,bumpMap:sideT,bumpScale:.3,roughness:.94});
@@ -5564,23 +5670,18 @@ function oldBuilding(opts){
       cix*(w/3)+(Math.random()-.5)*.7,fy+.34,d/2+.24).castShadow=false;
   }
   if (opts.shop){
-    var dark=plane(g,w*.86,2.7,mat(0x241a12,.95),0,1.35,d/2+.03);
-    dark.receiveShadow=false;
-    var shelf=new THREE.Mesh(new THREE.PlaneGeometry(w*.74,2.25),
-      new THREE.MeshStandardMaterial({map:shelfTex(shopKind(opts.shop)),roughness:.9}));
-    shelf.position.set(0,1.42,d/2+.07); g.add(shelf);
+    /* real open doorway: step in, counter and goods are inside */
     /* shopfront posts + step up from the street */
     box(g,.18,2.9,.18,M.woodDark,-w*.44,1.45,d/2+.12);
     box(g,.18,2.9,.18,M.woodDark,w*.44,1.45,d/2+.12);
     box(g,w*.92,.16,.85,M.stone,0,.08,d/2+.42);
-    box(g,w*.8,.95,.7,M.woodDark,0,.55,d/2+.55);               /* counter */
-    box(g,w*.84,.08,.78,M.wood,0,1.06,d/2+.55);
+
     /* weighing scale + jars on the counter */
-    box(g,.34,.1,.3,M.iron,w*.24,1.15,d/2+.5);
-    cyl(g,.03,.03,.34,M.iron,w*.24,1.36,d/2+.5,8).castShadow=false;
-    cyl(g,.19,.15,.06,M.brass,w*.24,1.56,d/2+.5,14).castShadow=false;
-    cyl(g,.11,.11,.3,mat(0xd9a441,.5),-w*.26,1.25,d/2+.5,12).castShadow=false;
-    cyl(g,.09,.09,.24,mat(0xb84a3a,.5),-w*.13,1.22,d/2+.55,12).castShadow=false;
+    box(g,.34,.1,.3,M.iron,w*.24,1.15,0.85);
+    cyl(g,.03,.03,.34,M.iron,w*.24,1.36,0.85,8).castShadow=false;
+    cyl(g,.19,.15,.06,M.brass,w*.24,1.56,0.85,14).castShadow=false;
+    cyl(g,.11,.11,.3,mat(0xd9a441,.5),-w*.38,1.25,0.85,12).castShadow=false;
+    cyl(g,.09,.09,.24,mat(0xb84a3a,.5),w*.38,1.22,0.9,12).castShadow=false;
     var awn=box(g,w*.92,.07,1.7,new THREE.MeshStandardMaterial({map:stripesTex(opts.awn||'#b84a3a','#f2ead8'),roughness:.9}),0,3.02,d/2+.78);
     awn.rotation.x=0.42;
     [-1,1].forEach(function(s){ /* awning support rods + scalloped edge */
@@ -5601,6 +5702,8 @@ function oldBuilding(opts){
     wallLantern(g,.95,2.6,d/2+.3);
   }
   g.position.set(opts.x,0,opts.z); g.rotation.y=opts.ry||0;
+  if (opts.shop) shopWallRects(opts.x,opts.z,opts.ry||0,w,d);
+  else collRectLocal(opts.x,opts.z,opts.ry||0,-w/2,w/2,-d/2,d/2,'house');
   world.add(g); return g;
 }
 var oldPalette=[
@@ -6956,8 +7059,7 @@ roadSign(-7.6,-17.9,Math.PI/2.6,'पार्क · विद्यालय','P
 /* ================= ORVEN — पूरै देश =================
    Lioraven (राजधानी) + Alpenfeld + Nordhavn + Sakuradai + Cusco Alto
    + गाउँहरू, विमानस्थल, जलविद्युत् बाँध, राजमार्ग, समुद्र, हिमाल */
-var collRects=[], collCircles=[], countryAnimated=[], bobbing=[], highwayCars=[], gulls=[];
-function collRect(x0,x1,z0,z1){ collRects.push({x0:x0,x1:x1,z0:z0,z1:z1}); }
+var bobbing=[], highwayCars=[], gulls=[];
 function townSlab(cx,cz,w,l,color,y){
   var m=plane(world,w,l,mat(color,1),cx,y==null?0.0:y,cz,0,-Math.PI/2);
   m.receiveShadow=true; return m;
@@ -7020,10 +7122,7 @@ var housePalettes=oldPalette.concat([
 ]);
 function house(x,z,ry,h,pi,shop,sub,awn,signBg){
   var p=housePalettes[pi%housePalettes.length];
-  var g=oldBuilding({x:x,z:z,ry:ry,h:h,base:p.base,trim:p.trim,shop:shop,sub:sub,awn:awn,signBg:signBg});
-  if (Math.abs(Math.abs(ry)-Math.PI/2)<.3) collRect(x-3.1,x+3.1,z-2.9,z+2.9);
-  else collRect(x-2.9,x+2.9,z-3.1,z+3.1);
-  return g;
+  return oldBuilding({x:x,z:z,ry:ry,h:h,base:p.base,trim:p.trim,shop:shop,sub:sub,awn:awn,signBg:signBg});
 }
 function fieldPatch(x,z,w,l,a,b){
   var m=plane(world,w,l,new THREE.MeshStandardMaterial({map:stripesTex(a,b),roughness:1}),x,0.015,z,0,-Math.PI/2);
@@ -7705,10 +7804,86 @@ function village(cx,cz,name,sub,shopName,pi){
   stander(cx-4.5,cz-3.4,0,coatColors[pi%coatColors.length],.95);
   stander(cx+3,cz+3.8,Math.PI,coatColors[(pi+3)%coatColors.length],.78);
 }
-village(-60,74,'Vharqis गाउँ','चिया · खेतबारी','चिया पसल',2);
-village(55,74,'Tolvrek गाउँ','विद्यालय · खेतबारी','विद्यालय',5);
+village(-60,80,'Vharqis गाउँ','चिया · खेतबारी','चिया पसल',2);
+village(55,80,'Tolvrek गाउँ','विद्यालय · खेतबारी','विद्यालय',5);
 village(88,-38,'Kestvane गाउँ','माछा · बारी','माछा पसल',8);
 village(-55,-60,'Qalvune गाउँ','बाँधछेउ गाउँ','चिया घर',11);
+
+/* ===== प्रकृति: जङ्गल · पहाड गह्रा · तराई साल वन र धान खेत =====
+   Orven follows Nepal's logic: Himalaya north, green hills in the middle,
+   flat Terai with sal forest and rice fields in the south. Silvara is the
+   deep jungle country. Layered canopy + undergrowth, not single trees. */
+function jungleTree(x,z,s,tone){
+  var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=(x*7+z*13)%6.28; world.add(g);
+  cyl(g,0.14*s,0.3*s,3.4*s,M.trunk,0,1.7*s,0,8);
+  var mats=[M.leaf,M.leaf2,M.leaf3];
+  sph(g,1.7*s,mats[tone%3],0,4.4*s,0,1.25,0.82,1.25);
+  sph(g,1.25*s,mats[(tone+1)%3],1.0*s,3.7*s,0.4*s,1.1,0.75,1.1);
+  sph(g,1.15*s,mats[(tone+2)%3],-1.0*s,3.9*s,-0.4*s,1.1,0.75,1.1);
+  sph(g,0.8*s,mats[tone%3],0.3*s,0.55*s,0.7*s,1.3,0.6,1.3).castShadow=false; /* undergrowth */
+  return g;
+}
+function junglePatch(cx,cz,rx,rz,n,seed){
+  for(var i=0;i<n;i++){
+    var a=(i*2.399+seed)%6.283, rr=Math.sqrt(((i*37+seed*11)%100)/100);
+    var x=cx+Math.cos(a)*rx*rr, z=cz+Math.sin(a)*rz*rr;
+    jungleTree(x,z,0.95+((i*13+seed)%10)/11,i+seed);
+    if(i%3===0) sph(world,0.55,M.leaf3,x+1.3,0.4,z+0.8,1.4,0.65,1.4).castShadow=false;
+  }
+}
+/* Orven river jungle west of Lioraven + Silvara deep jungle around Saelomi */
+junglePatch(-48,34,15,17,64,3);
+junglePatch(-512,-112,30,26,80,7);
+junglePatch(-408,-8,30,26,80,11);
+junglePatch(-512,2,28,24,64,17);
+junglePatch(-408,-112,28,24,64,23);
+bigSign(-38,22,0.7,'जङ्गल','घना वन · चराको आवाज','#1f4d3a',5);
+bigSign(-496,-84,0.5,'Silvara जङ्गल','घना हरियो वन','#1f6a3a',5.4);
+/* hill terraces: stepped rice/maize fields climbing the green hills */
+function terraces(cx,cz,dir){
+  var greens=[0x7fae4e,0x93bd58,0x6f9e46,0xa8c46a,0x86b054,0x9cbf5e,0x77a84c];
+  for(var i=0;i<7;i++){
+    var wdt=30-i*2.6;
+    box(world,wdt,0.55+i*0.5,4.6,mat(greens[i],1),cx,0.28+i*0.5,cz+dir*i*4.9).castShadow=false;
+    box(world,wdt,0.18,0.35,M.stone,cx,0.6+i*0.5,cz+dir*(i*4.9+2.3)).castShadow=false;
+    for(var t2=0;t2<3;t2++)
+      if((i+t2)%2===0) jungleTree(cx-wdt/2+3+t2*(wdt/2-2),cz+dir*i*4.9,0.72,i+t2);
+  }
+}
+terraces(-54,2,1);
+terraces(54,44,-1);
+bigSign(-38,0,0.7,'पहाड','गह्रा खेत · सल्ला वन','#3d6a2e',5);
+bigSign(38,42,-0.7,'पहाड','गह्रा खेत · हरियो डाँडा','#3d6a2e',5);
+/* Terai: flat land, sal forest, rice paddies with water, canal, elephant grass */
+function salTree(x,z,s){
+  var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
+  cyl(g,0.17*s,0.3*s,6.2*s,mat(0x6e5138,.95),0,3.1*s,0,9);
+  sph(g,1.9*s,M.leaf2,0,7.3*s,0,1.3,0.72,1.3);
+  sph(g,1.35*s,M.leaf,1.2*s,6.5*s,0.5*s,1.15,0.65,1.15);
+  sph(g,1.25*s,M.leaf3,-1.2*s,6.7*s,-0.4*s,1.15,0.65,1.15);
+  return g;
+}
+for(var si=0;si<46;si++){
+  var sx=si%2?(78+((si*29)%18)):-(78+((si*29)%34)), sz=100+((si*41)%44); /* keep clear of Sakuradai road x=105 */
+  salTree(sx,sz,0.95+((si*7)%10)/14);
+}
+for(var pi2=0;pi2<18;pi2++){
+  var px3=-68+(pi2%6)*27, pz3=108+Math.floor(pi2/6)*17;
+  plane(world,24,14.5,mat(0x6e5a3a,1),px3,0.012,pz3,0,-Math.PI/2);
+  var paddy=plane(world,22.6,13.2,
+    new THREE.MeshStandardMaterial({color:[0x8fbf5a,0x7ab54e,0xa9cf6e,0x9fc98a][pi2%4],
+      roughness:pi2%3===0?0.18:0.85,metalness:pi2%3===0?0.25:0}),px3,0.03,pz3,0,-Math.PI/2);
+  paddy.receiveShadow=true;
+}
+var canal=plane(world,190,2.6,new THREE.MeshStandardMaterial({color:0x4e86a8,roughness:0.15,metalness:0.3}),0,0.035,98.5,0,-Math.PI/2);
+canal.receiveShadow=true;
+for(var gi=0;gi<70;gi++){
+  var gx=-92+gi*2.7, gz=96.4+((gi*17)%3);
+  var tuft=cyl(world,0.03,0.3,1.5,mat(gi%2?0x9ab86a:0x7fae4e,1),gx,0.75,gz,6);
+  tuft.castShadow=false;
+}
+bigSign(0,94.5,0,'तराई','साल वन · धान खेत · नहर','#1f6a3a',6);
+
 /* forest clusters + far peaks + field patches between towns */
 [[-92,18],[-96,-24],[32,96],[72,94],[126,58],[-92,96],[36,-52],[126,-62],[-40,110],[60,118]].forEach(function(c,ci){
   for(var ti=0;ti<7;ti++){
@@ -7798,20 +7973,19 @@ function simpleHouse(x,z,ry,h,pi,shop,sub,awn,signBg){
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; world.add(g);
   var p=housePalettes[pi%housePalettes.length], w=5.8, d=6;
   var floors=Math.max(2,Math.round(h/3));
-  box(g,w,h,d,mat(new THREE.Color(p.base).getHex(),.94),0,h/2,0);
   var facT=facadeTex(p.base,p.trim,floors,3,.16,false,pi%3);
-  var front=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
-    new THREE.MeshStandardMaterial({map:facT,bumpMap:facT,bumpScale:.3,roughness:.92}));
-  front.position.set(0,h/2,d/2+.03); front.receiveShadow=true; g.add(front);
+  var wallMat=new THREE.MeshStandardMaterial({map:facT,bumpMap:facT,bumpScale:.3,roughness:.92});
+  if (shop){ shopShell(g,w,h,d,wallMat); shopInterior(g,w,d,shop,x,z,ry); }
+  else {
+    box(g,w,h,d,mat(new THREE.Color(p.base).getHex(),.94),0,h/2,0);
+    var front=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallMat);
+    front.position.set(0,h/2,d/2+.03); front.receiveShadow=true; g.add(front);
+  }
   box(g,w+.34,.55,d+.34,M.stoneDark,0,.27,0);
   roof(g,w+.85,1.7,d+.85,pi%2?M.terra:M.slate,0,h,0);
   box(g,w+.95,.15,d+.95,mat(new THREE.Color(p.trim).getHex(),.9),0,h-.02,0);
   if (shop){
-    var dark=plane(g,w*.84,2.6,mat(0x241a12,.95),0,1.3,d/2+.06); dark.receiveShadow=false;
-    var shelf=new THREE.Mesh(new THREE.PlaneGeometry(w*.72,2.15),
-      new THREE.MeshStandardMaterial({map:shelfTex(shopKind(shop)),roughness:.9}));
-    shelf.position.set(0,1.38,d/2+.1); g.add(shelf);
-    box(g,w*.8,.9,.65,M.woodDark,0,.52,d/2+.5);
+    /* open door into the shop; goods and counter inside */
     var awnM=box(g,w*.92,.07,1.6,new THREE.MeshStandardMaterial({map:stripesTex(awn||'#b84a3a','#f2ead8'),roughness:.9}),0,2.95,d/2+.72);
     awnM.rotation.x=.42;
     box(g,w*.96,1.02,.08,M.woodDark,0,3.8,d/2+.05);
@@ -7823,8 +7997,8 @@ function simpleHouse(x,z,ry,h,pi,shop,sub,awn,signBg){
     box(g,1.1,2.3,.14,M.woodDark,0,1.15,d/2+.06);
     wallLantern(g,.95,2.55,d/2+.28);
   }
-  if (Math.abs(Math.abs(ry)-Math.PI/2)<.3) collRect(x-3.1,x+3.1,z-2.9,z+2.9);
-  else collRect(x-2.9,x+2.9,z-3.1,z+3.1);
+  if (shop) shopWallRects(x,z,ry,w,d);
+  else collRectLocal(x,z,ry,-w/2,w/2,-d/2,d/2,'house');
   return g;
 }
 function palm(x,z,s){
@@ -7979,7 +8153,7 @@ function countryTown(c,cx,cz,name,sub,isCap,seed){
   gate(cx,cz+(isCap?31:26),0,name,(isCap?'राजधानी · ':'')+sub+' · NPR',c.bg,isCap?11:9.5);
   flagString(new THREE.Vector3(cx-4.2,6.1,cz-10),new THREE.Vector3(cx+4.2,6.1,cz-10),.8,13);
   flagString(new THREE.Vector3(cx-4.2,6.1,cz+12),new THREE.Vector3(cx+4.2,6.1,cz+12),.8,13);
-  var offs=isCap?[-25,-16.5,-8,.5,9,17.5]:[-18,-6.5,5,16.5];
+  var offs=isCap?[-25.5,-17,-8.5,8.5,17,25.5]:[-17,-8.5,8.5,17]; /* gap at 0: east-west road passes, no house on it */
   offs.forEach(function(dz,i){
     var shopW=c.shops[(i+seed)%c.shops.length];
     var shopE=c.shops[(i+seed+3)%c.shops.length];
@@ -8357,7 +8531,17 @@ function placeVehicle(v,dt,t){
   v.pitch+=(pitchT-v.pitch)*Math.min(1,(dt||0)*4+.2);
   v.prevSpeed=v.speed;
   var bobY=Math.sin(t*16+v.s*2.1)*.006*Math.min(1,v.speed/6);
-  v.g.position.set(p.x,bobY,p.z);
+  /* never drive through a house: push the vehicle body out of house walls */
+  var px2=p.x, pz2=p.z, pad=1.15;
+  for(var hi=0;hi<houseRects.length;hi++){
+    var hr=houseRects[hi];
+    if (px2<hr.x0-pad||px2>hr.x1+pad||pz2<hr.z0-pad||pz2>hr.z1+pad) continue;
+    var dl=px2-(hr.x0-pad), dr=(hr.x1+pad)-px2, dn=pz2-(hr.z0-pad), ds2=(hr.z1+pad)-pz2;
+    var mm=Math.min(dl,dr,dn,ds2);
+    if (mm===dl) px2=hr.x0-pad; else if (mm===dr) px2=hr.x1+pad;
+    else if (mm===dn) pz2=hr.z0-pad; else pz2=hr.z1+pad;
+  }
+  v.g.position.set(px2,bobY,pz2);
   v.g.rotation.y=yaw;
   v.g.rotation.z=v.roll;
   v.g.rotation.x=v.pitch;
@@ -9181,11 +9365,6 @@ function clampPlayer(){
   player.pos.x=px; player.pos.z=pz;
   /* building / hedge / terrace rectangles (old town + whole country) */
   var rects=[
-    {x0:-9.4,x1:-3.3,z0:13.1,z1:18.9},{x0:-9.4,x1:-3.3,z0:7.5,z1:13.3},
-    {x0:-9.4,x1:-3.3,z0:1.9,z1:7.7},{x0:-9.4,x1:-3.3,z0:-3.7,z1:2.1},
-    {x0:-9.4,x1:-3.3,z0:-9.3,z1:-3.5},{x0:-9.4,x1:-3.3,z0:-14.9,z1:-9.1},
-    {x0:3.3,x1:9.4,z0:13.1,z1:18.9},{x0:3.3,x1:9.4,z0:7.5,z1:13.3},
-    {x0:3.3,x1:9.4,z0:1.9,z1:7.7},{x0:3.3,x1:9.4,z0:-14.9,z1:-9.1},
     {x0:4.4,x1:10.6,z0:-8.4,z1:-1.6},
     {x0:-9.4,x1:-3.3,z0:35.1,z1:40.9},{x0:-9.4,x1:-3.3,z0:40.1,z1:45.9},
     {x0:3.3,x1:9.4,z0:36.1,z1:41.9},{x0:3.3,x1:9.4,z0:41.1,z1:46.9},
@@ -9202,6 +9381,21 @@ function clampPlayer(){
   ].concat(collRects);
   rects.forEach(function(r){
     var x=player.pos.x, z=player.pos.z;
+    if (r.obb && Math.abs(Math.sin(r.obb.ry))>0.01 && Math.abs(Math.cos(r.obb.ry))>0.01){
+      /* rotated wall (chowk shops): collide in the wall's own frame so the door stays open */
+      var o=r.obb, c=Math.cos(o.ry), sn=Math.sin(o.ry);
+      var dx=x-o.ox, dz=z-o.oz;
+      var lx=dx*c-dz*sn, lz=dx*sn+dz*c;
+      if (lx>o.lx0 && lx<o.lx1 && lz>o.lz0 && lz<o.lz1){
+        var dl2=lx-o.lx0, dr2=o.lx1-lx, dn2=lz-o.lz0, ds3=o.lz1-lz;
+        var m2=Math.min(dl2,dr2,dn2,ds3);
+        if (m2===dl2) lx=o.lx0; else if (m2===dr2) lx=o.lx1;
+        else if (m2===dn2) lz=o.lz0; else lz=o.lz1;
+        player.pos.x=o.ox+lx*c+lz*sn;
+        player.pos.z=o.oz-lx*sn+lz*c;
+      }
+      return;
+    }
     if (x>r.x0 && x<r.x1 && z>r.z0 && z<r.z1){
       var dl=x-r.x0, dr=r.x1-x, dn=z-r.z0, ds=r.z1-z;
       var m=Math.min(dl,dr,dn,ds);
@@ -9274,8 +9468,8 @@ function updateZone(){
     title='Orven विमानस्थल'; name='धावनमार्ग — BELSARIN AIR';
   } else if (near(-74,-78,32)){
     title='जलविद्युत् बाँध'; name='ताल — पानीबाट बिजुली';
-  } else if (near(-60,74,22)){ title='Vharqis'; name='गाउँ — चिया, खेतबारी'; }
-  else if (near(55,74,22)){ title='Tolvrek'; name='गाउँ — विद्यालय, खेतबारी'; }
+  } else if (near(-60,80,22)){ title='Vharqis'; name='गाउँ — चिया, खेतबारी'; }
+  else if (near(55,80,22)){ title='Tolvrek'; name='गाउँ — विद्यालय, खेतबारी'; }
   else if (near(88,-38,22)){ title='Kestvane'; name='गाउँ — माछा, बारी'; }
   else if (near(-55,-60,22)){ title='Qalvune'; name='गाउँ — बाँधछेउ'; }
   else if (x<-20.3 && x>-34 && z>-30 && z<-8) name='नदी पुल — लालिगुराँस वन';
@@ -9293,6 +9487,9 @@ function updateZone(){
     else if (z>-54) name='नयाँ Lioraven — स्मार्ट भाग';
     else name='स्टेडियम दृश्य — हिमाल';
   }
+  else if (z>94 && x>-115 && x<115){ title='तराई'; name='साल वन — धान खेत, नहर'; }
+  else if (near(-48,34,27)){ title='जङ्गल'; name='घना वन — ठूला रूख, झाडी'; }
+  else if (near(-54,17,30)||near(54,29,30)){ title='पहाड'; name='गह्रा खेत — हरियो डाँडा'; }
   else { title='Orven'; name='गाउँबस्ती — खेत, वन, पहाड'; }
   if (name!==curZone){ curZone=name; zoneNameEl.textContent=name; }
   if (title!==curTitle){ curTitle=title; placeTitleEl.textContent=title; }
@@ -9762,6 +9959,48 @@ document.getElementById('soundBtn').addEventListener('click',function(){
 /* ---------- animate ---------- */
 var lastNow=performance.now(), elapsed=0, frameNo=0;
 var bobT=0;
+
+/* ===== किनमेल: NPR wallet, नजिकको सामान, F वा बटनले किन्नुहोस् ===== */
+var wallet=parseInt(localStorage.getItem('belsarinNPR')||'10000',10);
+if(!(wallet>=0)) wallet=10000;
+var boughtCount=parseInt(localStorage.getItem('belsarinBought')||'0',10)||0;
+var buyBtn=document.getElementById('buyBtn');
+var walletAmt=document.getElementById('walletAmt');
+function nepNum(n){ return String(n).replace(/\d/g,function(d){return '०१२३४५६७८९'[+d];}); }
+function showWallet(){ walletAmt.textContent=nepNum(wallet.toLocaleString('en-IN'))+(boughtCount?' · किनिएको '+nepNum(boughtCount):''); }
+showWallet();
+var nearItem=null, buyCheckT=0;
+function checkBuyItem(){
+  nearItem=null; var bd=3.1;
+  for(var i=0;i<shopItems.length;i++){
+    var it=shopItems[i];
+    var dx=it.x-player.pos.x, dz=it.z-player.pos.z;
+    if (dx*dx+dz*dz>bd*bd) continue;
+    var d=Math.hypot(dx,dz);
+    if (d<bd){ bd=d; nearItem=it; }
+  }
+  if (nearItem){
+    buyBtn.textContent='🛒 किन्नुहोस्: '+nearItem.name+' — NPR '+nepNum(nearItem.price)+' (F)';
+    buyBtn.classList.add('show');
+  } else buyBtn.classList.remove('show');
+}
+function buyNearItem(){
+  if(!nearItem) return;
+  if (wallet<nearItem.price){
+    showCaption('पैसा पुगेन, सन्तोष — '+nearItem.name+' NPR '+nepNum(nearItem.price)+', तपाईंसँग NPR '+nepNum(wallet)+' छ।');
+    return;
+  }
+  wallet-=nearItem.price; boughtCount++;
+  localStorage.setItem('belsarinNPR',String(wallet));
+  localStorage.setItem('belsarinBought',String(boughtCount));
+  showWallet();
+  showCaption('किनियो! '+nearItem.shop+' बाट '+nearItem.name+' — NPR '+nepNum(nearItem.price)+' तिरियो। बाँकी NPR '+nepNum(wallet)+'। धन्यवाद!');
+}
+buyBtn.addEventListener('click',buyNearItem);
+window.addEventListener('keydown',function(e){
+  if (e.key.toLowerCase()==='f') buyNearItem();
+});
+
 function animate(){
   frameNo++;
   var now=performance.now();
@@ -9885,6 +10124,7 @@ function animate(){
   });
   /* buses, cars, truck and scooter drive their routes; trains shuttle */
   updateTraffic(dt,t);
+  buyCheckT-=dt; if(buyCheckT<=0){ buyCheckT=0.25; checkBuyItem(); }
   updateTrains(dt,t);
   /* cyclist */
   cyclistZ+=cyclistDir*dt*3.1;
