@@ -5663,6 +5663,100 @@ function shopWallRects(x,z,ry,w,d){
   collRectLocal(x,z,ry,-w/2,w/2,-d/2,-d/2+0.3,'house');
   collRectLocal(x,z,ry,-w*0.42,w*0.42,0.45,1.25); /* counter */
 }
+
+/* ===== road corridors: houses/trees never sit on a road =====
+   Country centres match the fixed atlas map (Orven at origin). */
+var COUNTRY_CENTRES=[[0,0],[-380,-20],[0,380],[380,380],[0,760],[380,760],
+  [380,1220],[-380,380],[-380,760]];
+var ROAD_SEGS=[];
+COUNTRY_CENTRES.forEach(function(c){
+  [-100,0,100].forEach(function(o){
+    ROAD_SEGS.push([c[0]+o,c[1]-118,c[0]+o,c[1]+118]);
+    ROAD_SEGS.push([c[0]-118,c[1]+o,c[0]+118,c[1]+o]);
+  });
+});
+ROAD_SEGS.push([-380,-60,-110,-60],[-380,-20,-380,760],[0,140,0,760],
+  [-380,380,380,380],[-380,760,380,760],[380,380,380,1220],
+  [-130,62,130,62],[0,-80,0,80]);
+function roadClear(x,z,margin){
+  for(var i=0;i<ROAD_SEGS.length;i++){
+    var a=ROAD_SEGS[i], dx=a[2]-a[0], dz=a[3]-a[1];
+    var L2=dx*dx+dz*dz||1;
+    var t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/L2));
+    var qx=a[0]+dx*t, qz=a[1]+dz*t;
+    var d=Math.hypot(x-qx,z-qz);
+    if(d<margin){
+      var L=Math.sqrt(L2), nx=-dz/L, nz=dx/L;
+      var side=((x-qx)*nx+(z-qz)*nz)>=0?1:-1;
+      x=qx+nx*side*(margin+1.5); z=qz+nz*side*(margin+1.5);
+    }
+  }
+  return [x,z];
+}
+/* spatial grid over all colliders — fast near queries for cars/walker */
+var collGrid=null, collGridCount=-1, collStamp=0;
+function buildCollGrid(){
+  collGrid={}; var cell=26;
+  function put(o,x0,x1,z0,z1){
+    for(var gx=Math.floor(x0/cell);gx<=Math.floor(x1/cell);gx++)
+      for(var gz=Math.floor(z0/cell);gz<=Math.floor(z1/cell);gz++){
+        var k=gx+','+gz; (collGrid[k]||(collGrid[k]=[])).push(o);
+      }
+  }
+  collRects.forEach(function(r){ put(r,r.x0,r.x1,r.z0,r.z1); });
+  collCircles.forEach(function(c){ put(c,c.x-c.r,c.x+c.r,c.z-c.r,c.z+c.r); });
+  collGridCount=collRects.length+collCircles.length;
+}
+function collidersNear(x,z){
+  if(collRects.length+collCircles.length!==collGridCount) buildCollGrid();
+  var cell=26, out=[], stamp=++collStamp;
+  for(var gx=Math.floor((x-16)/cell);gx<=Math.floor((x+16)/cell);gx++)
+    for(var gz=Math.floor((z-16)/cell);gz<=Math.floor((z+16)/cell);gz++){
+      var arr=collGrid[gx+','+gz]; if(!arr) continue;
+      for(var i=0;i<arr.length;i++)
+        if(arr[i]._cs!==stamp){ arr[i]._cs=stamp; out.push(arr[i]); }
+    }
+  return out;
+}
+/* push a vehicle body (3 sample circles along its length) out of
+   houses, towers, trees and every other collider. Returns hit flag. */
+function resolveVehicleCollision(pos,yaw,len,wid){
+  var hit=false, fx=Math.sin(yaw), fz=Math.cos(yaw), rad=(wid||2.2)/2;
+  var offs=[-len/2+rad,0,len/2-rad];
+  for(var pass=0;pass<2;pass++){
+    var near=collidersNear(pos.x,pos.z);
+    for(var oi=0;oi<offs.length;oi++){
+      var sx=pos.x+fx*offs[oi], sz=pos.z+fz*offs[oi];
+      for(var i=0;i<near.length;i++){
+        var o=near[i];
+        if(o.r!==undefined){ /* circle: tree trunk, fountain, landmark… */
+          var dx=sx-o.x, dz=sz-o.z, rr=o.r+rad, d=Math.hypot(dx,dz);
+          if(d<rr&&d>0.001){ pos.x+=dx/d*(rr-d); pos.z+=dz/d*(rr-d);
+            sx=pos.x+fx*offs[oi]; sz=pos.z+fz*offs[oi]; hit=true; }
+        } else { /* rectangle, OBB-aware */
+          var lx=sx, lz=sz, x0=o.x0-rad, x1=o.x1+rad, z0=o.z0-rad, z1=o.z1+rad;
+          if(o.obb){
+            var c=Math.cos(o.obb.ry), sn=Math.sin(o.obb.ry);
+            var ddx=sx-o.obb.ox, ddz=sz-o.obb.oz;
+            lx=ddx*c-ddz*sn; lz=ddx*sn+ddz*c;
+            x0=o.obb.lx0-rad; x1=o.obb.lx1+rad; z0=o.obb.lz0-rad; z1=o.obb.lz1+rad;
+          }
+          if(lx>x0&&lx<x1&&lz>z0&&lz<z1){
+            var dl=lx-x0, dr=x1-lx, dn=lz-z0, ds=z1-lz, m=Math.min(dl,dr,dn,ds);
+            if(m===dl)lx=x0; else if(m===dr)lx=x1; else if(m===dn)lz=z0; else lz=z1;
+            var wx,wz;
+            if(o.obb){ var c2=Math.cos(o.obb.ry), sn2=Math.sin(o.obb.ry);
+              wx=o.obb.ox+lx*c2+lz*sn2; wz=o.obb.oz-lx*sn2+lz*c2; }
+            else { wx=lx; wz=lz; }
+            pos.x+=wx-sx; pos.z+=wz-sz;
+            sx=pos.x+fx*offs[oi]; sz=pos.z+fz*offs[oi]; hit=true;
+          }
+        }
+      }
+    }
+  }
+  return hit;
+}
 function shopGoods(name){
   if(/सुन/.test(name)) return [['सुनको औंठी',9500,0xd9a441],['चाँदीको सिक्री',3200,0xc8ccd2],['मोती माला',1800,0xf2ead8]];
   if(/औषधि/.test(name)) return [['औषधि',250,0x7ac9a8],['भिटामिन',450,0xf2c230],['ब्यान्डेज',120,0xf2f2f2]];
@@ -6188,6 +6282,8 @@ function leafGeo(i){
   return leafGeos[i];
 }
 function tree(x,z,s,laliguras){
+  var rc=roadClear(x,z,6.8); x=rc[0]; z=rc[1];
+  collCircles.push({x:x,z:z,r:.55*(s||1)});
   var g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s||1);
   g.rotation.y=Math.random()*6.28; world.add(g);
   var farTree=Math.abs(x)>22||z<-68;
@@ -6223,6 +6319,8 @@ function tree(x,z,s,laliguras){
   return g;
 }
 function pine(x,z,s){
+  var rc=roadClear(x,z,6.8); x=rc[0]; z=rc[1];
+  collCircles.push({x:x,z:z,r:.55*(s||1)});
   var g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s||1); world.add(g);
   if (Math.abs(x)<22&&z>-68) contactShadow(g,0,0,2.3);
   cyl(g,.12,.22,1.9,M.trunk,0,.95,0,8);
@@ -7279,6 +7377,8 @@ function animal(x,z,ry,kind,color){
   return g;
 }
 function sakura(x,z,s){
+  var rc=roadClear(x,z,6.8); x=rc[0]; z=rc[1];
+  collCircles.push({x:x,z:z,r:.55*(s||1)});
   var g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s||1);
   g.rotation.y=Math.random()*6.28; world.add(g);
   contactShadow(g,0,0,2.2);
@@ -8193,35 +8293,35 @@ var snowFall=fallingPoints(-125,-135,0xffffff,320,52,13);
    प्रत्येक देश: राजधानी + ४ सहर + गाउँ + विमानस्थल + राजमार्ग + आफ्नै पहिचान */
 var robots=[], windmills=[], falls=[], ALL_TOWNS=[];
 var COUNTRIES=[
- {name:'Silvara',cap:'Saelomi',x:-460,z:-60,bg:'#1f6a3a',hex:0x2e8a4e,ground:0x5d8a4e,slab:0x8aa876,
+ {name:'Silvara',cap:'Saelomi',x:-380,z:-20,bg:'#1f6a3a',hex:0x2e8a4e,ground:0x5d8a4e,slab:0x8aa876,
   desc:'हरियो देश — वन, झरना र सफा हावा',kind:'forest',village:'Mavqelo',
   towns:[['Monteval',-100,-100,'पहाडी सहर'],['Manawa Falls',100,-100,'झरना सहर'],['Baliu',-100,100,'मन्दिर सहर'],['Suvabay',100,100,'खाडी किनारा']],
   shops:['चिया घर','वन जडीबुटी','फलफूल पसल','हस्तकला','होटल हरियो','किराना पसल']},
- {name:'Elyris',cap:'Aelyra',x:460,z:-60,bg:'#155e7a',hex:0x2e9bb8,ground:0x6d9a72,slab:0x93a89a,
+ {name:'Elyris',cap:'Aelyra',x:0,z:380,bg:'#155e7a',hex:0x2e9bb8,ground:0x6d9a72,slab:0x93a89a,
   desc:'पानीको देश — नहर, ताल र डुङ्गा',kind:'water',village:'Virelune',
   towns:[['Amstelbrug',-100,-100,'पुल सहर'],['Veneta',100,-100,'नहर सहर'],['Kopengaard',-100,100,'बन्दरगाह सहर'],['Bruggeport',100,100,'पुरानो बन्दरगाह']],
   shops:['माछा पसल','चिया घर','डुङ्गा भाडा','किताब पसल','होटल नहर','किराना पसल']},
- {name:'Novia',cap:'Niyomi',x:460,z:400,bg:'#1d2b52',hex:0x3ec6e0,ground:0x7d9470,slab:0x9aa4a8,
+ {name:'Novia',cap:'Niyomi',x:380,z:380,bg:'#1d2b52',hex:0x3ec6e0,ground:0x7d9470,slab:0x9aa4a8,
   desc:'AI देश — रोबोट, स्मार्ट सहर, तर मान्छेको दैनिक जीवन पनि',kind:'ai',village:'Vexalume',
   towns:[['Hangang',-100,-100,'नदी सहर'],['Kyomachi',100,-100,'पुरानो-नयाँ सहर'],['Taibei',-100,100,'बजार सहर'],['Helsink',100,100,'शान्त स्मार्ट सहर']],
   shops:['चिया पसल','मोबाइल मर्मत','किताब पसल','रोबोट पसल','रेस्टुरेन्ट','किराना पसल']},
- {name:'Myren',cap:'Lumiya',x:0,z:470,bg:'#7a5a14',hex:0xd9a441,ground:0x86a84e,slab:0xa8a06e,
+ {name:'Myren',cap:'Lumiya',x:0,z:760,bg:'#7a5a14',hex:0xd9a441,ground:0x86a84e,slab:0xa8a06e,
   desc:'जीवनको देश — खेत, अन्न र खाना',kind:'farm',village:'Qamrova',
   towns:[['Kyivske',-110,-100,'अन्न सहर'],['Dilhi Bazar',110,-100,'मसला बजार'],['Bangpho',-110,100,'नदी बजार'],['Pampas',110,100,'घाँसे मैदान']],
   shops:['मसला पसल','तरकारी पसल','चिया घर','अन्न पसल','मिठाइ पसल','किराना पसल']},
- {name:'Avenix',cap:'Aevis',x:-460,z:400,bg:'#4c3a2a',hex:0xe07a2e,ground:0x7d8a6a,slab:0x9a9484,
+ {name:'Avenix',cap:'Aevis',x:380,z:760,bg:'#4c3a2a',hex:0xe07a2e,ground:0x7d8a6a,slab:0x9a9484,
   desc:'इन्जिनियरिङ देश — मेसिन, पुल र बन्दरगाह',kind:'industry',village:'Vornaxis',
   towns:[['Munberg',-100,-100,'मेसिन सहर'],['Nagoyama',100,-100,'कारखाना सहर'],['Busanpo',-100,100,'समुद्र सहर'],['Havenport',100,100,'ठूलो बन्दरगाह']],
   shops:['चिया घर','औजार पसल','किताब पसल','रेस्टुरेन्ट','होटल','किराना पसल']},
- {name:'Ocelia',cap:'Viyara',x:900,z:400,bg:'#0f5e63',hex:0x2eb8a8,ground:0x8ab87a,slab:0xa8a488,
+ {name:'Ocelia',cap:'Viyara',x:380,z:1220,bg:'#0f5e63',hex:0x2eb8a8,ground:0x8ab87a,slab:0xa8a488,
   desc:'टापु देश — बन्दरगाह, जहाज र व्यापार',kind:'island',village:'Kavmira',
   towns:[['Marlin Port',-100,-100,'माछा बन्दरगाह'],['Sydhavn',100,-100,'जहाज सहर'],['Dubayy',-100,100,'व्यापार सहर'],['Londinium',100,100,'पुरानो सहर']],
   shops:['माछा रेस्टुरेन्ट','चिया घर','नाविक सामान','होटल समुद्र','किताब पसल','किराना पसल']},
- {name:'Aveloria',cap:'Zeliya',x:-460,z:-500,bg:'#6e2438',hex:0xc95e7a,ground:0x7d9a62,slab:0xa89a82,
+ {name:'Aveloria',cap:'Zeliya',x:-380,z:380,bg:'#6e2438',hex:0xc95e7a,ground:0x7d9a62,slab:0xa89a82,
   desc:'कलाको देश — सङ्गीत, फूल र सुन्दर घर',kind:'art',village:'Vintrelis',
   towns:[['Roma Nova',-100,-100,'पुरानो कला सहर'],['Parisette',100,-100,'फूल सहर'],['Madrigal',-100,100,'गीत सहर'],['Lisboeta',100,100,'पहाडी रङ्गीन सहर']],
   shops:['फूल पसल','क्याफे','लुगा पसल','किताब पसल','मिठाइ पसल','हस्तकला']},
- {name:'Solenis',cap:'Solara',x:460,z:-500,bg:'#8a5a14',hex:0xf2b95c,ground:0xd9bc82,slab:0xc9ae7e,
+ {name:'Solenis',cap:'Solara',x:-380,z:760,bg:'#8a5a14',hex:0xf2b95c,ground:0xd9bc82,slab:0xc9ae7e,
   desc:'घामको देश — सौर्य ऊर्जा, मरुभूमि र अग्लो टावर',kind:'desert',village:'Lusayl',
   towns:[['Lusayl',-100,-100,'नयाँ सहर'],['Jumayra',100,-100,'समुद्रछेउ सहर'],['Riyad al-Shams',-100,100,'घाम सहर'],['Atakama Wells',100,100,'मरुभूमि कुवा']],
   shops:['चिया घर','खजुर पसल','लुगा पसल','रेस्टुरेन्ट','होटल घाम','किराना पसल']}
@@ -8229,9 +8329,9 @@ var COUNTRIES=[
 /* continent ground under all nine countries (below Orven sea) */
 (function(){
   var t=grassTex.clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(160,130);
-  var m=new THREE.Mesh(new THREE.PlaneGeometry(2100,1700),
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(1600,2100),
     new THREE.MeshStandardMaterial({map:t,roughness:1}));
-  m.rotation.x=-Math.PI/2; m.position.set(220,-0.16,-20); m.receiveShadow=true; world.add(m);
+  m.rotation.x=-Math.PI/2; m.position.set(0,-0.16,470); m.receiveShadow=true; world.add(m);
   /* sea bay east of Nordhavn, bridge to Elyris crosses it */
   var sea2=new THREE.Mesh(new THREE.PlaneGeometry(230,420),
     new THREE.MeshStandardMaterial({map:seaTex,roughness:.28,metalness:.08}));
@@ -8272,6 +8372,8 @@ function simpleHouse(x,z,ry,h,pi,shop,sub,awn,signBg){
   return g;
 }
 function palm(x,z,s){
+  var rc=roadClear(x,z,6.8); x=rc[0]; z=rc[1];
+  collCircles.push({x:x,z:z,r:.5*(s||1)});
   var g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s||1);
   g.rotation.y=Math.random()*6.28; world.add(g);
   var trunk=cyl(g,.11,.19,3.6,mat(0x8a6a4e,.95),.25,1.8,0,8); trunk.rotation.z=-.14;
@@ -8691,6 +8793,7 @@ COUNTRIES.forEach(function(c,ci){
    Nine poster references अनुसार: राजधानी skyline, बाहिरी बस्ती, रेल घेरा,
    र हरेक देशका landmark हरू poster को दिशा/ठाउँअनुसार। नाम नेपाली + English। */
 function posterTower(x,z,h,base,trim,ry){
+  var rc=roadClear(x,z,11); x=rc[0]; z=rc[1];
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry||0; world.add(g);
   var floors=Math.max(4,Math.round(h/3.2));
   var ft=facadeTex(base,trim,floors,4,.22,false,0);
@@ -8708,6 +8811,7 @@ function posterTower(x,z,h,base,trim,ry){
   return g;
 }
 function posterHouse(x,z,ry,pi){
+  var rc=roadClear(x,z,9.5); x=rc[0]; z=rc[1];
   pi=Math.abs(Math.round(pi||0));
   var p=housePalettes[pi%housePalettes.length];
   var g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; world.add(g);
@@ -8939,29 +9043,24 @@ COUNTRIES.forEach(function(c){
 })();
 
 
-/* highways joining all nine countries */
-highwayX(-60,-460,-125);            /* Silvara — Orven */
-highwayX(-60,164,460);              /* Orven — Elyris (sea bridge) */
-for(var bp=0;bp<7;bp++) cyl(world,.5,.7,3.2,M.stoneDark,190+bp*26,.4,-60,10);
-box(world,196,.3,.18,M.iron,262,1.15,-63.6); box(world,196,.3,.18,M.iron,262,1.15,-56.4);
-bigSign(196,-52,.5,'समुद्र पुल','Orven — Elyris',COUNTRIES[1].bg,4.8);
-highwayZ(-460,-500,-60);            /* Aveloria — Silvara */
-highwayZ(460,-500,-60);             /* Solenis — Elyris */
-highwayX(-500,-460,460);            /* Aveloria — Solenis */
-highwayZ(-460,-60,400);             /* Silvara — Avenix */
-highwayZ(460,-60,400);              /* Elyris — Novia */
-highwayZ(0,154,470);                /* Orven — Myren */
-highwayX(400,-460,0);               /* Avenix — Myren */
-highwayX(470,0,460);                /* Myren — Novia (via Lumiya road) */
-highwayX(400,560,800);              /* Novia — Ocelia (sea bridge) */
-for(var bp2=0;bp2<8;bp2++) cyl(world,.5,.7,3.2,M.stoneDark,585+bp2*28,.4,400,10);
-box(world,240,.3,.18,M.iron,680,1.15,396.4); box(world,240,.3,.18,M.iron,680,1.15,403.6);
-var osea=new THREE.Mesh(new THREE.PlaneGeometry(300,300),
+/* highways joining all nine countries — fixed atlas map positions:
+   Silvara NW · Orven N · Aveloria W · Elyris centre · Novia E-centre ·
+   Solenis SW · Myren centre-S · Avenix E · Ocelia SE island */
+highwayX(-60,-380,-125);            /* Silvara — Orven */
+highwayZ(-380,-20,760);             /* Silvara — Aveloria — Solenis (west) */
+highwayZ(0,154,760);                /* Orven — Elyris — Myren (centre) */
+highwayX(380,-380,380);             /* Aveloria — Elyris — Novia */
+highwayX(760,-380,380);             /* Solenis — Myren — Avenix */
+highwayZ(380,380,760);              /* Novia — Avenix (east) */
+highwayZ(380,760,1220);             /* Avenix — Ocelia (sea bridge) */
+for(var bp2=0;bp2<6;bp2++) cyl(world,.5,.7,3.2,M.stoneDark,380,.4,945+bp2*22,10);
+box(world,.18,.3,150,M.iron,376.4,1.15,990); box(world,.18,.3,150,M.iron,383.6,1.15,990);
+var osea=new THREE.Mesh(new THREE.PlaneGeometry(560,480),
   new THREE.MeshStandardMaterial({map:seaTex,roughness:.28,metalness:.08}));
-osea.rotation.x=-Math.PI/2; osea.position.set(680,-0.2,400); osea.receiveShadow=true;
+osea.rotation.x=-Math.PI/2; osea.position.set(380,-0.2,1220); osea.receiveShadow=true;
 world.add(osea); countryAnimated.push(osea);
-bigSign(592,408,.5,'टापु पुल','Novia — Ocelia',COUNTRIES[5].bg,4.8);
-roadSign(5.4,160,.5,'Myren ↓ Lumiya','BELSARIN राजमार्ग','#17456b');
+bigSign(388,940,.5,'टापु पुल','Avenix — Ocelia',COUNTRIES[5].bg,4.8);
+roadSign(5.4,160,.5,'Elyris ↓ Aelyra · Myren ↓','BELSARIN राजमार्ग','#17456b');
 roadSign(-170,-52,.5,'Silvara ← Saelomi','Orven →','#1f6a3a');
 function countryZone(x,z){
   var best=null,bd=1e9;
@@ -9059,17 +9158,10 @@ function placeVehicle(v,dt,t){
   v.pitch+=(pitchT-v.pitch)*Math.min(1,(dt||0)*4+.2);
   v.prevSpeed=v.speed;
   var bobY=Math.sin(t*16+v.s*2.1)*.006*Math.min(1,v.speed/6);
-  /* never drive through a house: push the vehicle body out of house walls */
-  var px2=p.x, pz2=p.z, pad=1.15;
-  for(var hi=0;hi<houseRects.length;hi++){
-    var hr=houseRects[hi];
-    if (px2<hr.x0-pad||px2>hr.x1+pad||pz2<hr.z0-pad||pz2>hr.z1+pad) continue;
-    var dl=px2-(hr.x0-pad), dr=(hr.x1+pad)-px2, dn=pz2-(hr.z0-pad), ds2=(hr.z1+pad)-pz2;
-    var mm=Math.min(dl,dr,dn,ds2);
-    if (mm===dl) px2=hr.x0-pad; else if (mm===dr) px2=hr.x1+pad;
-    else if (mm===dn) pz2=hr.z0-pad; else pz2=hr.z1+pad;
-  }
-  v.g.position.set(px2,(p.y||0)+bobY,pz2);
+  /* never drive through houses/trees: full body collision, all colliders */
+  var vpos={x:p.x,z:p.z};
+  if(resolveVehicleCollision(vpos,yaw,v.veh.len||4.3,2.3)&&v.speed>3) v.speed*=.94;
+  v.g.position.set(vpos.x,(p.y||0)+bobY,vpos.z);
   v.g.rotation.y=yaw;
   v.g.rotation.z=v.roll;
   v.g.rotation.x=v.pitch-Math.atan2(tan.y,Math.hypot(tan.x,tan.z)||1);
@@ -9961,6 +10053,158 @@ function footballStadium(c,x,z){
   });
 })();
 
+
+/* ---------- पुरानो धरोहर + नयाँ प्रविधि ----------
+   Developed capital side: new innovation hub (glass tower, hologram ring,
+   solar canopy, EV charging, drone pad) — taller in Novia/Solenis/Avenix/
+   Ocelia, low green in Silvara/Aveloria/Orven.
+   Less-developed village side: old heritage relics — broken stone columns,
+   stepped old temple/palace ruin, carved relic slabs, old well, excavation
+   fence and info board. Belsarin's own, feeling only, no Earth copy. */
+function heritageSite(c,x,z,label,sub,seed){
+  var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
+  var stone=mat(0x9a8a72,.98), stone2=mat(0x7d6f5a,.98), moss=mat(0x5d7a4a,.98);
+  /* worn stone platform + steps */
+  box(g,26,.7,20,stone2,0,.35,0); box(g,22,.7,16,stone,0,1.05,0);
+  for(var st=0;st<3;st++) box(g,8-st*1.4,.45,1.6,stone,0,.25+st*.42,10.6-st*1.2);
+  /* stepped old temple / palace ruin at the back */
+  [[15,2.2,10,2.4],[11.5,2.2,8,4.4],[8,2.2,6,6.4],[4.8,2.6,4.2,8.6]].forEach(function(t,i){
+    box(g,t[0],t[1],t[2],i%2?stone:stone2,0,t[3],-3.5);
+  });
+  box(g,2.2,3.4,.4,mat(0x3a2f22,.95),0,3.1,1.7); /* dark old doorway */
+  var finial=new THREE.Mesh(new THREE.ConeGeometry(1.5,2.6,4),stone2);
+  finial.position.set(0,11.2,-3.5); finial.rotation.y=Math.PI/4; finial.castShadow=true; g.add(finial);
+  /* broken columns row — some fallen */
+  [-9,-5.4,-1.8,1.8,5.4,9].forEach(function(cx,i){
+    var h=[5.6,3.1,6.4,2.2,5.9,3.8][(i+seed)%6];
+    box(g,1.5,.6,1.5,stone2,cx,1.7,4.6);
+    cyl(g,.52,.62,h,stone,cx,2+h/2,4.6,10);
+    if(h>5) box(g,1.5,.55,1.5,stone2,cx,2.3+h,4.6);
+  });
+  var fallen=cyl(g,.55,.55,4.6,stone,-6.5,1.95,7.6,10);
+  fallen.rotation.z=Math.PI/2; fallen.rotation.y=.4;
+  var fallen2=cyl(g,.5,.5,3.4,stone2,7.2,1.9,7.9,10);
+  fallen2.rotation.z=Math.PI/2; fallen2.rotation.y=-.3;
+  /* carved relic slabs + abstract old statue on pedestal */
+  [-11.5,11.5].forEach(function(sx,i){
+    var slab=box(g,2.4,4.2,.55,stone,sx,3.2,1.5); slab.rotation.z=i?.07:-.07;
+    box(g,1.7,.5,.2,moss,sx,4.6,1.85).castShadow=false;
+    sph(g,.55,stone2,sx,3.6,1.85,1,1.25,.45).castShadow=false;
+  });
+  box(g,2.2,1.4,2.2,stone2,0,2.1,7.4);
+  cyl(g,.62,.85,2.6,stone,0,4.1,7.4,10);
+  sph(g,.58,stone,0,5.85,7.4).castShadow=false;
+  /* old well ring + moss patches */
+  cyl(g,1.5,1.65,1,stone2,-9.5,1.9,8.2,14);
+  var wellWater=new THREE.Mesh(new THREE.CircleGeometry(1.25,16),
+    new THREE.MeshStandardMaterial({color:0x2e5a6e,roughness:.2}));
+  wellWater.rotation.x=-Math.PI/2; wellWater.position.set(-9.5,2.25,8.2); g.add(wellWater);
+  for(var mi=0;mi<7;mi++)
+    sph(g,.7+((mi*7)%4)/5,moss,-10+((mi*37+seed*11)%21),1.55,-6+((mi*29)%13),1.4,.35,1.1).castShadow=false;
+  /* excavation corner: dug pit, grid strings, relic pots */
+  box(g,6,.25,4.6,mat(0x6e5638,1),9.8,1.5,8.4);
+  for(var gi=0;gi<4;gi++){
+    box(g,6,.05,.07,M.white,9.8,1.85,6.6+gi*1.2).castShadow=false;
+    box(g,.07,.05,4.6,M.white,7.4+gi*1.6,1.85,8.4).castShadow=false;
+  }
+  [[8.4,7.6],[10.6,9.2],[11.4,7.4]].forEach(function(pp){
+    cyl(g,.34,.22,.75,mat(0xa85f3a,.9),pp[0],1.95,pp[1],9);
+  });
+  /* rope fence round the site */
+  for(var fi=0;fi<10;fi++){
+    var fx=-13+fi*2.9;
+    cyl(g,.06,.07,1.05,M.woodDark,fx,.55,11.8,7).castShadow=false;
+    if(fi<9){ var rope=cyl(g,.025,.025,2.9,mat(0xc9b88a,.9),fx+1.45,.92,11.8,5);
+      rope.rotation.z=Math.PI/2; rope.castShadow=false; }
+  }
+  tree(x-16,z-7,1.25,true); tree(x+16,z-8,1.15,false);
+  bigSign(x,z+15,0,label,sub,c.bg,9.5);
+  collRect(x-13.5,x+13.5,z-10.5,z+11);
+  EXTRA_STOPS.push({name:label,sub:'🏛️ HERITAGE · '+c.name,pos:[x,z+20],yaw:0,pitch:.04,
+    cap:label+' — पुरानो धरोहर: भत्केका स्तम्भ, पुरानो मन्दिर/दरबार अवशेष, कुँदिएका ढुङ्गा, पुरानो कुवा र उत्खनन ठाउँ। गाउँछेउको पुरानो कुरा जोगाएर राखिएको छ, टिकट NPR मा।'});
+  return g;
+}
+function innovationHub(c,x,z,label,sub,tall){
+  var g=new THREE.Group(); g.position.set(x,0,z); world.add(g);
+  var glass=new THREE.MeshStandardMaterial({color:0x9fd4e8,roughness:.14,metalness:.35,
+    transparent:true,opacity:.82,emissive:c.hex,emissiveIntensity:.18});
+  var glowM=new THREE.MeshStandardMaterial({color:0xd8f4ff,emissive:c.hex,
+    emissiveIntensity:1.5,roughness:.3});
+  /* plaza + glass tower with light strips */
+  cyl(g,13,13.6,.5,M.stone,0,.25,0,30);
+  var tower=box(g,9,tall,9,glass,0,tall/2+.5,-3);
+  box(g,9.7,.7,9.7,M.stoneDark,0,.85,-3);
+  [-4.6,4.6].forEach(function(sx){ box(g,.32,tall,.32,glowM,sx,tall/2+.5,1.6).castShadow=false; });
+  for(var fl=0;fl<Math.floor(tall/4);fl++)
+    box(g,9.25,.22,9.25,glowM,0,3+fl*4,-3).castShadow=false;
+  var dome=new THREE.Mesh(new THREE.SphereGeometry(4.6,20,12,0,Math.PI*2,0,Math.PI/2),glass);
+  dome.position.set(0,tall+.5,-3); dome.castShadow=true; g.add(dome);
+  cyl(g,.06,.12,4.5,M.iron,0,tall+6.4,-3,8).castShadow=false;
+  sph(g,.34,glowM,0,tall+8.8,-3).castShadow=false;
+  /* hologram ring turning above the plaza */
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(5.6,.16,8,44),glowM);
+  ring.rotation.x=Math.PI/2; ring.position.set(0,tall*.62,6.5); g.add(ring);
+  countryAnimated.push(ring);
+  var holo=sph(g,1.5,new THREE.MeshStandardMaterial({color:0xbfeaff,transparent:true,
+    opacity:.55,emissive:c.hex,emissiveIntensity:1.1,roughness:.2}),0,tall*.62,6.5);
+  holo.castShadow=false; countryAnimated.push(holo);
+  /* solar canopy + EV charging row */
+  for(var si=0;si<3;si++){
+    var px=-9.5+si*4.4;
+    cyl(g,.09,.11,3.1,M.iron,px,1.55,8.6,8).castShadow=false;
+    var panel=box(g,4,.1,3,mat(0x1d3a6e,.2,.55),px,3.3,8.6); panel.rotation.x=-.42;
+    box(g,.55,1.25,.4,M.white,px,.65,10.6);
+    box(g,.4,.3,.08,glowM,px,1.05,10.83).castShadow=false;
+  }
+  /* drone pad + parked drone */
+  cyl(g,3,3.2,.3,M.stoneDark,9.5,.4,7.5,24);
+  var padRing=new THREE.Mesh(new THREE.TorusGeometry(2.2,.09,6,30),glowM);
+  padRing.rotation.x=Math.PI/2; padRing.position.set(9.5,.58,7.5); g.add(padRing);
+  box(g,1.5,.42,1.5,M.white,9.5,1.05,7.5);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(pp){
+    cyl(g,.05,.05,.5,M.iron,9.5+pp[0]*.95,1.25,7.5+pp[1]*.95,6).castShadow=false;
+    var rotor=cyl(g,.62,.62,.05,mat(0x9aa8b2,.4,.5),9.5+pp[0]*.95,1.52,7.5+pp[1]*.95,14);
+    rotor.castShadow=false;
+  });
+  sph(g,.2,glowM,9.5,.78,8.3).castShadow=false;
+  /* digital board */
+  var board=new THREE.Mesh(new THREE.PlaneGeometry(7.6,2.6),
+    new THREE.MeshStandardMaterial({map:signTex(label,sub,c.bg,'#d8f4ff'),
+      emissive:0x223a4a,emissiveIntensity:.65,roughness:.4}));
+  board.position.set(0,4.6,12.6); g.add(board);
+  box(g,7.9,2.9,.25,M.iron,0,4.6,12.45);
+  cyl(g,.12,.14,3.4,M.iron,-3.2,1.7,12.45,8); cyl(g,.12,.14,3.4,M.iron,3.2,1.7,12.45,8);
+  bigSign(x,z+17,0,label,sub,c.bg,9.5);
+  collRect(x-13.5,x+13.5,z-13,z+13);
+  EXTRA_STOPS.push({name:label,sub:'✨ NEW · '+c.name,pos:[x,z+23],yaw:0,pitch:.05,
+    cap:label+' — नयाँ कुरा: सिसा tower, hologram, solar canopy, EV charging र drone pad। विकसित राजधानीछेउको नयाँ प्रविधि, NPR मा सेवा।'});
+  return g;
+}
+(function oldAndNew(){
+  var defs=[
+    {name:'Orven',cap:'Lioraven',x:0,z:0,bg:'#17456b',hex:0x3a6ea8,
+     old:'पुरानो हिमाली दरबार अवशेष',oldSub:'ANCIENT MOUNTAIN PALACE RUINS',
+     neu:'Lioraven नयाँ प्रविधि केन्द्र',neuSub:'NEW TECHNOLOGY CENTRE',tall:20},
+  ];
+  var byKind={
+    forest:{old:'वन मन्दिर अवशेष',oldSub:'FOREST TEMPLE RUINS',neu:'हरियो नवप्रवर्तन केन्द्र',neuSub:'GREEN INNOVATION CENTRE',tall:17},
+    water:{old:'पुरानो बन्दरगाह किल्ला',oldSub:'OLD HARBOUR FORT',neu:'पानी प्रविधि केन्द्र',neuSub:'WATER TECHNOLOGY CENTRE',tall:24},
+    ai:{old:'पुरानो गाउँ धरोहर',oldSub:'OLD VILLAGE HERITAGE',neu:'AI नवप्रवर्तन केन्द्र',neuSub:'AI INNOVATION CENTRE',tall:34},
+    farm:{old:'पुरानो अन्न भण्डार अवशेष',oldSub:'ANCIENT GRANARY RUINS',neu:'कृषि प्रविधि केन्द्र',neuSub:'AGRI-TECH CENTRE',tall:20},
+    industry:{old:'पुरानो कारखाना धरोहर',oldSub:'OLD FACTORY HERITAGE',neu:'रोबोट इन्जिनियरिङ केन्द्र',neuSub:'ROBOT ENGINEERING CENTRE',tall:29},
+    island:{old:'पुरानो दीपघर अवशेष',oldSub:'OLD LIGHTHOUSE RUINS',neu:'स्मार्ट बन्दरगाह केन्द्र',neuSub:'SMART PORT CENTRE',tall:27},
+    art:{old:'पुरानो कला दरबार अवशेष',oldSub:'OLD ART PALACE RUINS',neu:'डिजिटल कला केन्द्र',neuSub:'DIGITAL ART CENTRE',tall:18},
+    desert:{old:'मरुभूमि पुरानो किल्ला',oldSub:'DESERT OLD FORT · OLD WELL',neu:'सौर्य नवप्रवर्तन केन्द्र',neuSub:'SOLAR INNOVATION CENTRE',tall:31}
+  };
+  COUNTRIES.forEach(function(c){ var d=byKind[c.kind]; if(d) defs.push(
+    {name:c.name,cap:c.cap,x:c.x,z:c.z,bg:c.bg,hex:c.hex,old:d.old,oldSub:d.oldSub,
+     neu:c.cap+' '+d.neu,neuSub:d.neuSub,tall:d.tall}); });
+  defs.forEach(function(d,i){
+    innovationHub(d,d.x+74,d.z-38,d.neu,d.neuSub+' · NPR',d.tall);
+    heritageSite(d,d.x-74,d.z+38,d.old,d.oldSub+' · '+d.name,i*3+1);
+  });
+})();
+
 /* ---------- eight capitals: bus park, bus + cars on the town roads ---------- */
 var parkOffset={forest:[36,36],water:[-36,-36],ai:[-38,38],farm:[40,34],
   industry:[36,36],island:[-36,36],art:[-36,36],desert:[52,44]};
@@ -10352,8 +10596,8 @@ function dismissStart(){
 function clampPlayer(){
   var px=player.pos.x, pz=player.pos.z;
   /* country bounds: snow north, sea east, fields south */
-  px=THREE.MathUtils.clamp(px,-700,1120);
-  pz=THREE.MathUtils.clamp(pz,-730,730);
+  px=THREE.MathUtils.clamp(px,-620,620);
+  pz=THREE.MathUtils.clamp(pz,-260,1410);
   /* sea: only the pier and lighthouse island are walkable */
   if (px>163.5 && px<200 && pz>-90 && pz<40 && !(pz>-23.2 && pz<-16.8 && px<180) && Math.abs(pz+60)>4.6) px=163.5;
   /* Lioraven river: cross only on the wooden bridge */
@@ -10376,7 +10620,7 @@ function clampPlayer(){
     {x0:-8.75,x1:-8.25,z0:-18.3,z1:-14.5},
     {x0:-8.7,x1:8.7,z0:-59.8,z1:-58.9},
     {x0:-30,x1:30,z0:-133,z1:-90}
-  ].concat(collRects);
+  ].concat(collidersNear(player.pos.x,player.pos.z).filter(function(o){return o.r===undefined;}));
   rects.forEach(function(r){
     var x=player.pos.x, z=player.pos.z;
     if (r.obb && Math.abs(Math.sin(r.obb.ry))>0.01 && Math.abs(Math.cos(r.obb.ry))>0.01){
@@ -10406,7 +10650,7 @@ function clampPlayer(){
                {x:-12.1,z:-16.9,r:1.35},{x:-10.35,z:-15.35,r:1.25},
                {x:-88,z:-48,r:15},{x:135,z:-80,r:14},
                {x:-78,z:112,r:14},{x:62,z:118,r:14}]
-               .concat(stallObstacles).concat(collCircles);
+               .concat(stallObstacles).concat(collidersNear(player.pos.x,player.pos.z).filter(function(o){return o.r!==undefined;}));
   [0.62,1.18,1.74,2.3,-0.62,-1.18,-1.74,-2.3].forEach(function(th){
     circles.push({x:Math.sin(th)*13.5,z:27+Math.cos(th)*13.5,r:3.3});
   });
@@ -10730,22 +10974,34 @@ document.getElementById('minimapWrap').addEventListener('click',function(){
   stopsPanel.classList.toggle('open');
 });
 var minimapCtx=document.getElementById('minimap').getContext('2d');
-var mapTowns=[['Orven',0,0,'#17456b'],['Silvara',-460,-60,'#1f6a3a'],['Elyris',460,-60,'#155e7a'],
-  ['Novia',460,400,'#1d2b52'],['Myren',0,470,'#7a5a14'],['Avenix',-460,400,'#8a4a1e'],
-  ['Ocelia',900,400,'#0f5e63'],['Aveloria',-460,-500,'#6e2438'],['Solenis',460,-500,'#8a5a14']];
+/* minimap = fixed atlas map positions: Silvara NW, Orven N, Aveloria W,
+   Elyris centre, Novia E-centre, Solenis SW, Myren centre-S, Avenix E,
+   Ocelia SE island */
+var mapTowns=[['Orven',0,0,'#17456b'],['Silvara',-380,-20,'#1f6a3a'],['Elyris',0,380,'#155e7a'],
+  ['Novia',380,380,'#1d2b52'],['Myren',0,760,'#7a5a14'],['Avenix',380,760,'#8a4a1e'],
+  ['Ocelia',380,1220,'#0f5e63'],['Aveloria',-380,380,'#6e2438'],['Solenis',-380,760,'#8a5a14']];
 function drawMinimap(){
   var ctx=minimapCtx, W=236, H=208;
-  function mx(x){ return 10+(x+700)/1840*(W-20); }
-  function mz(z){ return 8+(z+730)/1460*(H-16); }
-  ctx.fillStyle='#dce8d2'; ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#a8cce0'; ctx.fillRect(mx(164),mz(-270),mx(387)-mx(164),mz(150)-mz(-270)); ctx.fillRect(mx(700),mz(220),W-mx(700),mz(580)-mz(220));
+  function mx(x){ return 10+(x+620)/1240*(W-20); }
+  function mz(z){ return 8+(z+260)/1670*(H-16); }
+  ctx.fillStyle='#a8cce0'; ctx.fillRect(0,0,W,H); /* ocean all round */
+  ctx.fillStyle='#dce8d2'; ctx.fillRect(mx(-560),mz(-210),mx(560)-mx(-560),mz(950)-mz(-210));
+  ctx.fillRect(mx(190),mz(1030),mx(570)-mx(190),mz(1410)-mz(1030)); /* Ocelia island */
   ctx.fillStyle='#ffffff';
   for(var i=0;i<4;i++){ var px2=mx(-120)+i*13;
     ctx.beginPath(); ctx.moveTo(px2,mz(-190)); ctx.lineTo(px2+6,mz(-235)); ctx.lineTo(px2+12,mz(-190)); ctx.closePath(); ctx.fill(); }
+  /* country areas, same place/size as 3D */
+  mapTowns.forEach(function(t){
+    ctx.fillStyle=t[3]; ctx.globalAlpha=.16;
+    ctx.fillRect(mx(t[1]-156),mz(t[2]-156),mx(t[1]+156)-mx(t[1]-156),mz(t[2]+156)-mz(t[2]-156));
+    ctx.globalAlpha=.55; ctx.strokeStyle=t[3]; ctx.lineWidth=1.4;
+    ctx.strokeRect(mx(t[1]-156),mz(t[2]-156),mx(t[1]+156)-mx(t[1]-156),mz(t[2]+156)-mz(t[2]-156));
+    ctx.globalAlpha=1;
+  });
   ctx.strokeStyle='#a8845a'; ctx.lineWidth=3.4; ctx.lineCap='round';
   function rd(a,b){ ctx.beginPath(); ctx.moveTo(mx(a[0]),mz(a[1])); ctx.lineTo(mx(b[0]),mz(b[1])); ctx.stroke(); }
-  rd([-460,-500],[-460,400]); rd([460,-500],[460,400]); rd([-460,-500],[460,-500]);
-  rd([-460,-60],[460,-60]); rd([-460,400],[460,400]); rd([0,0],[0,470]); rd([460,400],[900,400]);
+  rd([-380,-60],[0,-60]); rd([-380,-20],[-380,760]); rd([0,0],[0,760]);
+  rd([-380,380],[380,380]); rd([-380,760],[380,760]); rd([380,380],[380,1220]);
   ctx.font='700 13px "Noto Sans Devanagari", system-ui, sans-serif';
   ctx.textAlign='center';
   mapTowns.forEach(function(t){
@@ -11107,19 +11363,18 @@ function updateDrive(dt,moveF,moveS){
   /* bicycle steering model */
   var wb=drive.car.userData.vehicle.wheelbase;
   drive.heading+=drive.speed/wb*Math.tan(drive.steer)*dt;
-  drive.x+=Math.sin(drive.heading)*drive.speed*dt;
-  drive.z+=Math.cos(drive.heading)*drive.speed*dt;
-  drive.x=THREE.MathUtils.clamp(drive.x,-690,1110);
-  drive.z=THREE.MathUtils.clamp(drive.z,-720,720);
-  /* never through houses */
-  for(var hi=0;hi<houseRects.length;hi++){
-    var hr=houseRects[hi],pad=1.5;
-    if(drive.x<hr.x0-pad||drive.x>hr.x1+pad||drive.z<hr.z0-pad||drive.z>hr.z1+pad) continue;
-    var dl=drive.x-(hr.x0-pad),dr=(hr.x1+pad)-drive.x,dn=drive.z-(hr.z0-pad),ds=(hr.z1+pad)-drive.z;
-    var mm=Math.min(dl,dr,dn,ds);
-    if(mm===dl)drive.x=hr.x0-pad; else if(mm===dr)drive.x=hr.x1+pad;
-    else if(mm===dn)drive.z=hr.z0-pad; else drive.z=hr.z1+pad;
-    drive.speed*=.35;
+  /* substep so fast driving cannot tunnel through houses/trees */
+  var steps=Math.max(1,Math.ceil(Math.abs(drive.speed)*dt/1.1));
+  for(var si=0;si<steps;si++){
+    drive.x+=Math.sin(drive.heading)*drive.speed*dt/steps;
+    drive.z+=Math.cos(drive.heading)*drive.speed*dt/steps;
+    drive.x=THREE.MathUtils.clamp(drive.x,-620,620);
+    drive.z=THREE.MathUtils.clamp(drive.z,-260,1410);
+    var dpos={x:drive.x,z:drive.z};
+    if(resolveVehicleCollision(dpos,drive.heading,
+        drive.car.userData.vehicle.len||4.6,2.3)){
+      drive.x=dpos.x; drive.z=dpos.z; drive.speed*=.35;
+    }
   }
   /* queue / stop behind traffic */
   var fx=Math.sin(drive.heading),fz=Math.cos(drive.heading);
