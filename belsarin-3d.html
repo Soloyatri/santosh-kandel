@@ -121,6 +121,18 @@
 #walletChip{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:30;padding:7px 16px;border-radius:999px;font-weight:800;font-size:15px}
 #buyBtn{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:31;display:none;padding:13px 22px;border:0;border-radius:999px;background:#1f7a4d;color:#fff;font-size:16px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer}
 #buyBtn.show{display:block}
+#camPanel{position:fixed;right:12px;top:calc(72px + env(safe-area-inset-top,0px));z-index:7;width:176px;padding:9px}
+#camPanel h3{margin:0 2px 8px;font-size:13px;font-weight:800;letter-spacing:.04em;color:#f2b95c;cursor:pointer}
+#camPanel .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#camPanel .grid+.grid{margin-top:6px}
+.cambtn{min-height:42px;padding:5px 4px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font:inherit;font-weight:800;font-size:13px;line-height:1.15;cursor:pointer}
+.cambtn small{display:block;font-size:10px;font-weight:700;color:#c9d9e8}
+.cambtn.on{background:#f2b95c;color:#2a1c05;border-color:#f2b95c}
+.cambtn.on small{color:#5a430f}
+.cambtn:active{filter:brightness(1.15)}
+#camPanel.closed .grid{display:none}
+#camPanel.closed h3{margin-bottom:0}
+@media (max-width:480px){#camPanel{width:156px;top:calc(68px + env(safe-area-inset-top,0px))}.cambtn{font-size:12px;min-height:40px}}
 </style>
 </head>
 <body>
@@ -143,7 +155,23 @@
   <button class="tbtn" id="soundBtn" aria-label="आवाज खोल्नुहोस् बन्द गर्नुहोस्"><span class="ic">♪</span><span id="soundLbl">आवाज</span></button>
 </div>
 
-<div id="hint" class="plate">हेर्न तान्नुहोस् · हिँड्न joystick · WASD पनि चल्छ</div>
+<div id="camPanel" class="plate">
+  <h3 id="camTitle">📷 Camera angle ▾</h3>
+  <div class="grid">
+    <button class="cambtn on" data-cam="walk">🚶 हिँडाइ<small>Walk</small></button>
+    <button class="cambtn" data-cam="near">🛸 नजिक<small>Drone Near</small></button>
+    <button class="cambtn" data-cam="far">🌍 टाढा<small>Drone Far</small></button>
+    <button class="cambtn" data-cam="top">🗺️ माथिबाट<small>Top View</small></button>
+  </div>
+  <div class="grid">
+    <button class="cambtn on" data-ang="0">पछाडि<small>Back</small></button>
+    <button class="cambtn" data-ang="1.35">छेउ<small>Side</small></button>
+    <button class="cambtn" data-ang="3.14">अगाडि<small>Front</small></button>
+    <button class="cambtn" id="camZoomBtn">＋ नजिक<small>Zoom In</small></button>
+  </div>
+</div>
+
+<div id="hint" class="plate">हेर्न तान्नुहोस् · हिँड्न joystick · 📷 Camera नजिक·टाढा·माथि</div>
 
 <div id="startCard" class="plate">
   <h2>BELSARIN — नौ देश सबै</h2>
@@ -9786,6 +9814,13 @@ var mergedMeshes=[];
 
 /* ---------- player & controls ---------- */
 var player={ pos:new THREE.Vector3(0,1.7,36.5), yaw:0, pitch:0.015 };
+/* camera angles: walk / drone near / drone far / top, back-side-front orbit */
+var CAM_MODES={ walk:{dist:0,h:1.7,fov:62,label:'🚶 हिँडाइ — Walk'},
+  near:{dist:16,h:10,fov:62,label:'🛸 Drone नजिक — Near'},
+  far:{dist:58,h:44,fov:55,label:'🌍 Drone टाढा — Far, पूरै देश देखिन्छ'},
+  top:{dist:36,h:128,fov:55,label:'🗺️ माथिबाट — Top View, नक्सा जस्तै'} };
+var camMode='walk', camAng=0, camZoom=1;
+var camCur={dist:0,h:1.7,ang:0,fov:62};
 var keys={};
 var joyVec={x:0,y:0};
 var fwdHeld=false, lookHeld=0;
@@ -10229,6 +10264,35 @@ document.getElementById('tourNextBtn').addEventListener('click',tourNext);
 document.getElementById('tourStopBtn').addEventListener('click',stopTour);
 bellBtn.addEventListener('click',ringBell);
 
+/* camera angle controls */
+function setCam(mode,quiet){
+  if(!CAM_MODES[mode]) return;
+  camMode=mode; camZoom=1;
+  document.querySelectorAll('[data-cam]').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-cam')===mode); });
+  if(!quiet) showCaption(CAM_MODES[mode].label+' · तानेर angle घुमाउनुहोस्, scroll/pinch ले नजिक-टाढा');
+}
+function setCamAng(a){
+  camAng=a;
+  document.querySelectorAll('[data-ang]').forEach(function(b){ b.classList.toggle('on',Math.abs(parseFloat(b.getAttribute('data-ang'))-a)<.01); });
+  if(camMode==='walk') setCam('near',true);
+  showCaption('📷 Angle — '+(a===0?'पछाडि Back':(a>3?'अगाडि Front':'छेउ Side')));
+}
+document.querySelectorAll('[data-cam]').forEach(function(b){
+  b.addEventListener('click',function(){ dismissStart(); setCam(b.getAttribute('data-cam')); });
+});
+document.querySelectorAll('[data-ang]').forEach(function(b){
+  b.addEventListener('click',function(){ dismissStart(); setCamAng(parseFloat(b.getAttribute('data-ang'))); });
+});
+document.getElementById('camZoomBtn').addEventListener('click',function(){
+  dismissStart();
+  if(camMode==='walk'){ setCam('near'); return; }
+  camZoom=camZoom>.55?camZoom*.68:1.6;
+  showCaption(camZoom<1?'🔍 Zoom नजिक — Zoom In':'🔭 Zoom टाढा — Zoom Out');
+});
+document.getElementById('camTitle').addEventListener('click',function(){
+  document.getElementById('camPanel').classList.toggle('closed');
+});
+
 /* drag look */
 var dragging=null;
 renderer.domElement.addEventListener('pointerdown',function(e){
@@ -10250,8 +10314,37 @@ renderer.domElement.addEventListener('pointermove',function(e){
 function endDrag(e){ if(dragging&&e.pointerId===dragging.id) dragging=null; }
 renderer.domElement.addEventListener('pointerup',endDrag);
 renderer.domElement.addEventListener('pointercancel',endDrag);
+/* pinch = drone नजिक-टाढा */
+var pinchPts={}, pinchDist=0;
+renderer.domElement.addEventListener('pointerdown',function(e){
+  pinchPts[e.pointerId]={x:e.clientX,y:e.clientY};
+  var ids=Object.keys(pinchPts);
+  if(ids.length===2){
+    dragging=null;
+    if(camMode==='walk') setCam('near',true);
+    var a=pinchPts[ids[0]],b=pinchPts[ids[1]];
+    pinchDist=Math.hypot(a.x-b.x,a.y-b.y);
+  }
+});
+renderer.domElement.addEventListener('pointermove',function(e){
+  if(!pinchPts[e.pointerId]) return;
+  pinchPts[e.pointerId]={x:e.clientX,y:e.clientY};
+  var ids=Object.keys(pinchPts);
+  if(ids.length===2&&pinchDist>0){
+    var a=pinchPts[ids[0]],b=pinchPts[ids[1]];
+    var d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(d>0){ camZoom=THREE.MathUtils.clamp(camZoom*pinchDist/d,.4,2.4); pinchDist=d; }
+  }
+});
+['pointerup','pointercancel'].forEach(function(ev){
+  renderer.domElement.addEventListener(ev,function(e){ delete pinchPts[e.pointerId]; pinchDist=0; });
+});
 renderer.domElement.addEventListener('wheel',function(e){
   e.preventDefault(); dismissStart(); if(tour)stopTour();
+  if(camMode!=='walk'){
+    camZoom=THREE.MathUtils.clamp(camZoom*(e.deltaY<0?.88:1.14),.4,2.4);
+    return;
+  }
   var step=e.deltaY<0?.9:-.9;
   player.pos.x+=-Math.sin(player.yaw)*step;
   player.pos.z+=-Math.cos(player.yaw)*step;
@@ -10310,6 +10403,8 @@ window.addEventListener('keydown',function(e){
   if (k==='arrowdown'||k==='s'){ player.pos.x+=Math.sin(player.yaw)*.5; player.pos.z+=Math.cos(player.yaw)*.5; clampPlayer(); }
   if (k==='arrowleft'||k==='q') player.yaw+=.16;
   if (k==='arrowright'||k==='e') player.yaw-=.16;
+  if (k==='c'){ var order=['walk','near','far','top']; setCam(order[(order.indexOf(camMode)+1)%4]); }
+  if (k==='v'){ var angs=[0,1.35,3.14]; setCamAng(angs[(angs.indexOf(camAng)+1)%3]); }
 });
 window.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; });
 
@@ -10516,11 +10611,32 @@ function animate(){
   updateZone();
 
   var bob=(moving>.01&&!reduced)?Math.sin(bobT)*.045:0;
-  camera.position.set(player.pos.x,1.7+bob+camLift,player.pos.z);
-  camera.rotation.order='YXZ';
-  camera.rotation.y=player.yaw;
-  camera.rotation.x=player.pitch;
-  camera.rotation.z=0;
+  /* smooth camera angle: walk -> drone near/far/top */
+  var camT=CAM_MODES[camMode];
+  var ck=1-Math.exp(-dt*3.4);
+  camCur.dist+=(camT.dist*camZoom-camCur.dist)*ck;
+  camCur.h+=(camT.h*(camMode==='walk'?1:Math.sqrt(camZoom))-camCur.h)*ck;
+  camCur.ang=angleLerp(camCur.ang,camAng,ck);
+  camCur.fov+=(camT.fov-camCur.fov)*ck;
+  if(Math.abs(camera.fov-camCur.fov)>.05){ camera.fov=camCur.fov; camera.updateProjectionMatrix(); }
+  if(camCur.dist<.45){
+    camera.position.set(player.pos.x,1.7+bob+camLift,player.pos.z);
+    camera.rotation.order='YXZ';
+    camera.rotation.y=player.yaw;
+    camera.rotation.x=player.pitch;
+    camera.rotation.z=0;
+  } else {
+    var orbitYaw=player.yaw+camCur.ang;
+    camera.position.set(
+      player.pos.x+Math.sin(orbitYaw)*camCur.dist,
+      camCur.h+camLift,
+      player.pos.z+Math.cos(orbitYaw)*camCur.dist);
+    var lookAhead=camCur.dist*.2*Math.cos(camCur.ang);
+    camera.lookAt(
+      player.pos.x-Math.sin(player.yaw)*lookAhead,
+      2+player.pitch*camCur.dist*.5,
+      player.pos.z-Math.cos(player.yaw)*lookAhead);
+  }
 
   /* life */
   updateFlags(t);
