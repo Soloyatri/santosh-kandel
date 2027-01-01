@@ -134,6 +134,11 @@
 #camPanel.closed h3{margin-bottom:0}
 @media (max-width:480px){#camPanel{width:156px;top:calc(68px + env(safe-area-inset-top,0px))}.cambtn{font-size:12px;min-height:40px}}
 @media (max-width:700px){ .plate,.tbtn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(13,20,32,.88)} }
+#countryGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:0 0 12px}
+.countrybtn{min-height:52px;padding:7px 4px;border-radius:12px;border:2px solid var(--cc);background:rgba(255,255,255,.09);color:#fff;font:inherit;font-weight:800;font-size:14px;line-height:1.15;cursor:pointer}
+.countrybtn small{display:block;font-size:10.5px;font-weight:700;color:#c9d9e8}
+.countrybtn i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--cc);margin-right:5px}
+.countrybtn:active{background:var(--cc)}
 #driveHud{position:fixed;left:0;right:0;bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:9;display:none;pointer-events:none}
 #driveHud.show{display:block}
 #steerWheel{position:absolute;left:18px;bottom:0;width:132px;height:132px;border-radius:50%;border:13px solid rgba(20,24,30,.92);box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 0 0 3px rgba(242,185,92,.75);pointer-events:auto;touch-action:none;cursor:grab}
@@ -164,7 +169,7 @@
 
 <div id="minimapWrap" class="plate" role="button" aria-label="देशको नक्सा खोल्नुहोस्">
   <canvas id="minimap" width="236" height="208"></canvas>
-  <div class="cap">BELSARIN नक्सा</div>
+  <div class="cap">९ देश · BELSARIN नक्सा</div>
 </div>
 
 <div id="topBtns">
@@ -180,6 +185,7 @@
     <button class="cambtn" data-cam="near">🛸 नजिक<small>Drone Near</small></button>
     <button class="cambtn" data-cam="far">🌍 टाढा<small>Drone Far</small></button>
     <button class="cambtn" data-cam="top">🗺️ माथिबाट<small>Top View</small></button>
+    <button class="cambtn" data-cam="world" style="grid-column:1/-1;background:#17456b">🌍 नौ देश सबै<small>All Nine Countries</small></button>
   </div>
   <div class="grid">
     <button class="cambtn on" data-ang="0">पछाडि<small>Back</small></button>
@@ -195,8 +201,10 @@
 <div id="startCard" class="plate">
   <h2>BELSARIN — नौ देश सबै</h2>
   <p>Orven को Lioraven बाट Silvara को झरना, Elyris को नहर, Novia का रोबोट, Myren का खेत, Avenix को कारखाना, Ocelia टापु, Aveloria को कला र Solenis को अग्लो टावरसम्म — नौ देश, ४५ सहर। हरेक राजधानीमा बसपार्क, घुमेर फर्किने बस-गाडी, चार देशमा रेल। यहाँ रुपैयाँ चल्छ, डलर होइन।</p>
+  <div id="countryGrid"><button class="countrybtn" data-country="Orven" style="--cc:#3a6ea8"><i></i>Orven<small>Lioraven · राजधानी</small></button><button class="countrybtn" data-country="Silvara" style="--cc:#2e8a4e"><i></i>Silvara<small>Saelomi · राजधानी</small></button><button class="countrybtn" data-country="Aveloria" style="--cc:#c95e7a"><i></i>Aveloria<small>Zeliya · राजधानी</small></button><button class="countrybtn" data-country="Elyris" style="--cc:#2e9bb8"><i></i>Elyris<small>Aelyra · राजधानी</small></button><button class="countrybtn" data-country="Novia" style="--cc:#3ec6e0"><i></i>Novia<small>Niyomi · राजधानी</small></button><button class="countrybtn" data-country="Solenis" style="--cc:#f2b95c"><i></i>Solenis<small>Solara · राजधानी</small></button><button class="countrybtn" data-country="Myren" style="--cc:#d9a441"><i></i>Myren<small>Lumiya · राजधानी</small></button><button class="countrybtn" data-country="Avenix" style="--cc:#e07a2e"><i></i>Avenix<small>Aevis · राजधानी</small></button><button class="countrybtn" data-country="Ocelia" style="--cc:#2eb8a8"><i></i>Ocelia<small>Viyara · राजधानी</small></button></div>
   <div class="row">
     <button class="bigbtn primary" id="tourStartBtn">▶ BELSARIN हिँडाइ सुरु</button>
+    <button class="bigbtn ghost" id="allNineBtn">🌍 नौ देश एकैचोटि</button>
     <button class="bigbtn ghost" id="freeBtn">आफैं हिँड्छु</button>
   </div>
 </div>
@@ -223,7 +231,7 @@
   <div id="joyBase"><div id="joyKnob"></div><div class="lbl">हिँड्न</div></div>
   <div id="midBtns">
     <button class="mbtn" id="tourBtn">▶ BELSARIN हिँडाइ</button>
-    <button class="mbtn" id="stopsBtn">नक्सा · ठाउँ</button>
+    <button class="mbtn" id="stopsBtn">९ देश · नक्सा</button>
   </div>
   <div id="lookBtns">
     <button class="lbtn" id="fwdBtn" aria-label="अगाडि हिँड्नुहोस्">↑</button>
@@ -4981,9 +4989,9 @@ if (THREE.SRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBCo
 container.appendChild(renderer.domElement);
 
 var scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xc4d6e2, 80, 400);
+scene.fog = new THREE.Fog(0xc4d6e2, 160, 1900);
 /* (no PMREM environment: too heavy for phone GPUs in this scene) */
-var camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, softwareGL?300:700);
+var camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, softwareGL?1200:3200);
 
 var hemi = new THREE.HemisphereLight(0xbfe0f5, 0x8a7a5f, 0.85);
 scene.add(hemi);
@@ -8958,10 +8966,34 @@ function posterDistrict(c,dx,dz,label,sub,type){
 }
 function posterCountry(c,ci){
   /* coloured country edge — देशको सिमाना स्पष्ट, गाउँजत्रो होइन */
-  [[0,-156,318,2.2],[0,156,318,2.2],[-156,0,2.2,318],[156,0,2.2,318]].forEach(function(e){
-    plane(world,e[2],e[3],mat(c.hex,.9),c.x+e[0],0.045,c.z+e[1],0,-Math.PI/2);
+  var bandMat=new THREE.MeshStandardMaterial({color:c.hex,roughness:.9,transparent:true,opacity:.34});
+  [[0,-156,330,17],[0,156,330,17],[-156,0,17,330],[156,0,17,330]].forEach(function(e){
+    var bp=plane(world,e[2],e[3],bandMat,c.x+e[0],0.035,c.z+e[1],0,-Math.PI/2); bp.castShadow=false;
   });
+  [[0,-156,318,3.4],[0,156,318,3.4],[-156,0,3.4,318],[156,0,3.4,318]].forEach(function(e){
+    plane(world,e[2],e[3],mat(c.hex,.9),c.x+e[0],0.06,c.z+e[1],0,-Math.PI/2);
+  });
+  /* border posts + corner towers: नौ देश छुट्टाछुट्टै, टाढाबाट पनि */
+  for(var bi=-156;bi<=156;bi+=26){
+    [[c.x+bi,c.z-156],[c.x+bi,c.z+156],[c.x-156,c.z+bi],[c.x+156,c.z+bi]].forEach(function(q){
+      if(Math.abs(q[0]-c.x)<14||Math.abs(q[1]-c.z)<14) return; /* highway gap */
+      var post=cyl(world,.55,.7,5.2,mat(c.hex,.7),q[0],2.6,q[1],10); post.castShadow=false;
+      sph(world,.85,mat(0xffffff,.6),q[0],5.6,q[1]).castShadow=false;
+    });
+  }
+  [[-156,-156],[156,-156],[-156,156],[156,156]].forEach(function(q){
+    cyl(world,2.2,2.8,15,mat(c.hex,.75),c.x+q[0],7.5,c.z+q[1],12);
+    sph(world,1.5,new THREE.MeshStandardMaterial({color:0xffd98a,emissive:c.hex,emissiveIntensity:.55,roughness:.4}),c.x+q[0],15.8,c.z+q[1]).castShadow=false;
+  });
+  /* giant ground name, drone बाट पढिने */
+  var gname=new THREE.Mesh(new THREE.PlaneGeometry(150,44),
+    new THREE.MeshBasicMaterial({map:signTex(c.name.toUpperCase(),c.cap+' · राजधानी',c.bg,'#ffffff'),transparent:true,opacity:.92}));
+  gname.rotation.x=-Math.PI/2;
+  gname.position.set(c.x,0.09,c.z+128); world.add(gname);
   gate(c.x,c.z+152,0,c.name+' देश',c.cap+' · राजधानी · NPR',c.bg,17);
+  gate(c.x,c.z-152,Math.PI,c.name+' देश',c.cap+' · राजधानी · NPR',c.bg,17);
+  gate(c.x-152,c.z,Math.PI/2,c.name+' देश',c.cap+' · राजधानी · NPR',c.bg,17);
+  gate(c.x+152,c.z,-Math.PI/2,c.name+' देश',c.cap+' · राजधानी · NPR',c.bg,17);
   /* capital skyline ring (poster centre) */
   var tall={ai:38,desert:34,industry:30,island:29,water:27,art:23,farm:22,forest:21,mountain:25}[c.kind]||24;
   for(var i=0;i<14;i++){
@@ -10563,8 +10595,9 @@ var player={ pos:new THREE.Vector3(0,1.7,36.5), yaw:0, pitch:0.015 };
 /* camera angles: walk / drone near / drone far / top, back-side-front orbit */
 var CAM_MODES={ walk:{dist:0,h:1.7,fov:62,label:'🚶 हिँडाइ — Walk'},
   near:{dist:16,h:10,fov:62,label:'🛸 Drone नजिक — Near'},
-  far:{dist:58,h:44,fov:55,label:'🌍 Drone टाढा — Far, पूरै देश देखिन्छ'},
-  top:{dist:36,h:128,fov:55,label:'🗺️ माथिबाट — Top View, नक्सा जस्तै'},
+  far:{dist:150,h:118,fov:55,label:'🌍 Drone टाढा — Far, पूरै देश देखिन्छ'},
+  top:{dist:60,h:260,fov:55,label:'🗺️ माथिबाट — Top View, नक्सा जस्तै'},
+  world:{dist:0,h:980,fov:52,label:'🌍 नौ देश सबै — All Nine Countries'},
   drive:{dist:13.5,h:6.2,fov:68,label:'🚗 Drive — luxury गाडी'} };
 var camMode='walk', camAng=0, camZoom=1;
 var camCur={dist:0,h:1.7,ang:0,fov:62};
@@ -10960,6 +10993,22 @@ document.getElementById('freeBtn').addEventListener('click',function(){
   dismissStart();
   showCaption('आफैं हिँड्नुहोस् — गल्ली तपाईंको हो, सन्तोष।');
 });
+var NINE=[['Orven','Lioraven',0,0],['Silvara','Saelomi',-380,-20],['Aveloria','Zeliya',-380,380],
+ ['Elyris','Aelyra',0,380],['Novia','Niyomi',380,380],['Solenis','Solara',-380,760],
+ ['Myren','Lumiya',0,760],['Avenix','Aevis',380,760],['Ocelia','Viyara',380,1220]];
+document.querySelectorAll('[data-country]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var c=NINE.filter(function(q){return q[0]===b.getAttribute('data-country');})[0]; if(!c) return;
+    dismissStart(); if(tour) stopTour();
+    player.pos.set(c[2],1.7,c[3]+64); player.yaw=0; player.pitch=.02;
+    setCam('far',true);
+    showCaption('🌍 '+c[0]+' देश — राजधानी '+c[1]+'। यो छुट्टै ठूलो देश हो, अरू आठ देश नक्सामा छन्।');
+  });
+});
+document.getElementById('allNineBtn').addEventListener('click',function(){
+  dismissStart(); if(tour) stopTour(); setCam('world');
+  showCaption('🌍 BELSARIN — नौ देश सबै एकैचोटि: Orven, Silvara, Aveloria, Elyris, Novia, Solenis, Myren, Avenix, Ocelia।');
+});
 document.getElementById('stopsBtn').addEventListener('click',function(){
   stopsPanel.classList.toggle('open');
 });
@@ -11186,7 +11235,7 @@ function applyTimeOfDay(){
   skyUni.mid.value.copy(dayCols.mid).lerp(eveCols.mid,t);
   skyUni.bot.value.copy(dayCols.bot).lerp(eveCols.bot,t);
   scene.fog.color.copy(dayCols.fog).lerp(eveCols.fog,t);
-  scene.fog.near=70-25*t; scene.fog.far=(softwareGL?255:380)-85*t;
+  scene.fog.near=(camMode==='world'?700:150)-40*t; scene.fog.far=(camMode==='world'?4200:1900)-250*t;
   sun.color.copy(dayCols.sun).lerp(eveCols.sun,t);
   sun.intensity=2.7-2.05*t;
   sun.position.set(70-115*t,80-28*t,25-55*t);
@@ -11565,7 +11614,11 @@ function animateFrame(){
   camCur.ang=angleLerp(camCur.ang,camAng,ck);
   camCur.fov+=((camT.fov+(drive.on?Math.min(11,Math.abs(drive.speed)*.34):0))-camCur.fov)*ck;
   if(Math.abs(camera.fov-camCur.fov)>.05){ camera.fov=camCur.fov; camera.updateProjectionMatrix(); }
-  if(camCur.dist<.45){
+  if(camMode==='world'){
+    var wd=camera.aspect<.7?2350:(camera.aspect<1.1?1750:1220);
+    camera.position.set(0,wd*.82,610+wd);
+    camera.lookAt(0,0,610);
+  } else if(camCur.dist<.45){
     camera.position.set(player.pos.x,1.7+bob+camLift,player.pos.z);
     camera.rotation.order='YXZ';
     camera.rotation.y=player.yaw;
@@ -11749,7 +11802,7 @@ function animateFrame(){
     waterGain.gain.value=THREE.MathUtils.clamp(.16-dd*.012,0,.16);
   }
   /* sky, stars, moon and sun follow the walker across the whole country */
-  sky.position.set(player.pos.x,0,player.pos.z);
+  if(camMode==='world'){ sky.position.set(0,0,610); sky.scale.setScalar(7); } else { sky.position.set(player.pos.x,0,player.pos.z); sky.scale.setScalar(softwareGL?.62:1); }
   starPoints.position.set(player.pos.x,0,player.pos.z);
   moon.position.set(player.pos.x+120,118,player.pos.z-260);
   moon.lookAt(player.pos.x,10,player.pos.z);
