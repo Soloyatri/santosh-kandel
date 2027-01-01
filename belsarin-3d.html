@@ -10794,6 +10794,417 @@ function updateFlags(t){
   flagMesh.instanceMatrix.needsUpdate=true;
 }
 
+
+/* ===== PHOTO-DETAIL START: Lioraven old galli (one place, deep) =====
+   Photo-level start, honestly: procedural 1024px brick/plaster, flagstone,
+   carved wood and lit-interior textures + real 3D window recesses, shutters,
+   balconies, shopfront timber, goods, vines, lanterns and warm local light
+   over the existing galli (z 19..-15). Shops/doors/colliders untouched. */
+(function photoGalli(){
+  var seed=20270101;
+  function rnd(){ seed=(seed*1103515245+12345)%2147483648; return seed/2147483648; }
+  function rr(a,b){ return a+rnd()*(b-a); }
+  function pick(arr){ return arr[Math.floor(rnd()*arr.length)%arr.length]; }
+  var G=new THREE.Group(); world.add(G);
+
+  /* ---- high-detail procedural textures ---- */
+  var brickCache={};
+  function brickTex(base,trim){
+    var bk=base+'|'+trim; if(brickCache[bk]) return brickCache[bk];
+    return brickCache[bk]=makeTex(1024,1024,function(ctx,w,h){
+      ctx.fillStyle=base; ctx.fillRect(0,0,w,h);
+      var bh=34,bw=118,i,x,y;
+      for(y=0;y<h/bh;y++) for(x=-1;x<w/bw+1;x++){
+        var bx=x*bw+(y%2?bw/2:0), by=y*bh;
+        var v=rr(-16,16)|0;
+        ctx.fillStyle='rgba('+(v>0?'255,240,220':'30,18,10')+','+Math.abs(v)/130+')';
+        ctx.fillRect(bx+3,by+3,bw-6,bh-6);
+        ctx.fillStyle='rgba(255,255,255,.14)'; ctx.fillRect(bx+3,by+3,bw-6,4);
+        ctx.fillStyle='rgba(0,0,0,.22)'; ctx.fillRect(bx+3,by+bh-8,bw-6,5);
+        for(i=0;i<26;i++){ ctx.fillStyle=rnd()<.5?'rgba(0,0,0,.16)':'rgba(255,255,255,.10)';
+          ctx.fillRect(bx+6+rnd()*(bw-12),by+5+rnd()*(bh-10),2.4,2.4); }
+      }
+      ctx.strokeStyle='rgba(52,40,28,.55)'; ctx.lineWidth=3;
+      for(y=0;y<=h;y+=bh){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+      /* plaster patches worn through to brick */
+      for(i=0;i<15;i++){
+        ctx.globalAlpha=rr(.16,.4); ctx.fillStyle=pick(['#e8dcc4','#d9c9a8','#cbb894','#efe6d2']);
+        ctx.beginPath(); ctx.ellipse(rnd()*w,rnd()*h,rr(50,190),rr(30,110),rnd()*3,0,6.3); ctx.fill();
+      }
+      ctx.globalAlpha=1;
+      /* rain stains, cracks, moss at foot */
+      for(i=0;i<34;i++){ var sx=rnd()*w; ctx.fillStyle='rgba(38,30,20,'+rr(.08,.24)+')';
+        ctx.fillRect(sx,rnd()*h*.5,rr(3,14),rr(90,420)); }
+      ctx.strokeStyle='rgba(30,22,14,.5)'; ctx.lineWidth=2;
+      for(i=0;i<12;i++){ var cx=rnd()*w,cy=rnd()*h; ctx.beginPath(); ctx.moveTo(cx,cy);
+        for(var s2=0;s2<6;s2++){ cx+=rr(-26,26); cy+=rr(24,70); ctx.lineTo(cx,cy); } ctx.stroke(); }
+      for(i=0;i<130;i++){ ctx.fillStyle='rgba(74,104,52,'+rr(.12,.4)+')';
+        ctx.beginPath(); ctx.ellipse(rnd()*w,h-rnd()*130,rr(6,30),rr(3,12),0,0,6.3); ctx.fill(); }
+      /* carved timber band + stone plinth drawn into the wall */
+      ctx.fillStyle=trim; ctx.fillRect(0,0,w,44); ctx.fillRect(0,h-64,w,64);
+      ctx.fillStyle='rgba(255,220,170,.35)';
+      for(x=24;x<w;x+=64){ ctx.beginPath(); ctx.arc(x,22,11,0,6.3); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x-16,44); ctx.lineTo(x,8); ctx.lineTo(x+16,44); ctx.fill(); }
+      ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(0,44,w,7); ctx.fillRect(0,h-71,w,7);
+    });
+  }
+  var paveTex=makeTex(1024,1024,function(ctx,w,h){
+    ctx.fillStyle='#4e463c'; ctx.fillRect(0,0,w,h);
+    var tones=['#8d8474','#7c7466','#9a9182','#857c6e','#948b7a','#6f675c','#a39a89'];
+    var rows=7,cols=5,r,c,i;
+    for(r=0;r<rows;r++) for(c=0;c<cols;c++){
+      var x=c*w/cols+rr(-8,8), y=r*h/rows+rr(-6,6), sw=w/cols-14, sh=h/rows-14;
+      ctx.fillStyle=pick(tones);
+      ctx.beginPath();
+      if(ctx.roundRect) ctx.roundRect(x+7,y+7,sw,sh,16); else ctx.rect(x+7,y+7,sw,sh);
+      ctx.fill();
+      var g=ctx.createLinearGradient(x,y,x+sw,y+sh);
+      g.addColorStop(0,'rgba(255,255,255,.20)'); g.addColorStop(.55,'rgba(255,255,255,0)');
+      g.addColorStop(1,'rgba(0,0,0,.28)'); ctx.fillStyle=g; ctx.fill();
+      for(i=0;i<240;i++){ ctx.fillStyle=rnd()<.5?'rgba(0,0,0,.20)':'rgba(255,255,255,.13)';
+        ctx.fillRect(x+10+rnd()*(sw-16),y+10+rnd()*(sh-16),2.4,2.4); }
+      ctx.strokeStyle='rgba(36,30,22,.45)'; ctx.lineWidth=2;
+      ctx.beginPath(); var kx=x+rr(20,sw-20),ky=y+8; ctx.moveTo(kx,ky);
+      ctx.lineTo(kx+rr(-30,30),ky+sh*.5); ctx.lineTo(kx+rr(-40,40),ky+sh-8); ctx.stroke();
+      if(rnd()<.5){ ctx.fillStyle='rgba(52,58,60,'+rr(.18,.4)+')'; /* wet sheen patch */
+        ctx.beginPath(); ctx.ellipse(x+sw/2,y+sh/2,sw*.34,sh*.3,rnd(),0,6.3); ctx.fill(); }
+    }
+    for(i=0;i<260;i++){ ctx.fillStyle='rgba(80,110,56,'+rr(.2,.55)+')'; /* moss in joints */
+      ctx.beginPath(); ctx.ellipse(rnd()*w,rnd()*h,rr(3,14),rr(2,6),rnd()*3,0,6.3); ctx.fill(); }
+    for(i=0;i<90;i++){ ctx.fillStyle='rgba(30,24,16,'+rr(.1,.3)+')';
+      ctx.beginPath(); ctx.ellipse(rnd()*w,rnd()*h,rr(8,42),rr(4,16),rnd()*3,0,6.3); ctx.fill(); }
+  },[2,10]);
+  var woodTex=makeTex(512,512,function(ctx,w,h){
+    ctx.fillStyle='#6e4a2c'; ctx.fillRect(0,0,w,h);
+    for(var p=0;p<6;p++){
+      var x=p*w/6; ctx.fillStyle='rgba('+(p%2?'255,220,170':'20,10,4')+',.10)';
+      ctx.fillRect(x,0,w/6,h);
+      for(var i=0;i<46;i++){ ctx.strokeStyle='rgba(40,24,12,'+rr(.18,.45)+')'; ctx.lineWidth=rr(1,3);
+        ctx.beginPath(); var gx=x+rr(4,w/6-4); ctx.moveTo(gx,0);
+        ctx.bezierCurveTo(gx+rr(-9,9),h*.33,gx+rr(-9,9),h*.66,gx+rr(-6,6),h); ctx.stroke(); }
+      ctx.fillStyle='rgba(24,14,6,.8)'; ctx.fillRect(x,0,4,h);
+      var kx=x+rr(14,w/6-14),ky=rnd()*h;
+      ctx.strokeStyle='rgba(34,20,10,.75)'; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.ellipse(kx,ky,9,14,0,0,6.3); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(kx,ky,4,7,0,0,6.3); ctx.stroke();
+    }
+  },[1,1]);
+  function interiorTex(warm){
+    return makeTex(384,512,function(ctx,w,h){
+      var g=ctx.createLinearGradient(0,0,0,h);
+      g.addColorStop(0,warm?'#ffdf9e':'#bcd9ea'); g.addColorStop(.6,warm?'#e8a84e':'#5d84a0');
+      g.addColorStop(1,warm?'#8a4a22':'#2c465c'); ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+      if(warm){ /* shelves, jars, hanging lamp, plant — a lived-in room */
+        ctx.fillStyle='rgba(70,40,18,.85)';
+        [150,250,350].forEach(function(y){ ctx.fillRect(36,y,w-72,12); });
+        var cols=['#b84a3a','#3a6ea8','#d9a441','#4a8a5a','#e8dcc2','#8a5aa8'];
+        [150,250,350].forEach(function(y){ var x=48;
+          while(x<w-70){ var bw=rr(20,44),bh=rr(42,82);
+            ctx.fillStyle=pick(cols); ctx.fillRect(x,y-bh,bw,bh);
+            ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(x+4,y-bh+6,6,bh-12); x+=bw+10; } });
+        ctx.strokeStyle='rgba(50,30,14,.9)'; ctx.lineWidth=4;
+        ctx.beginPath(); ctx.moveTo(w/2,0); ctx.lineTo(w/2,74); ctx.stroke();
+        var lg=ctx.createRadialGradient(w/2,104,4,w/2,104,86);
+        lg.addColorStop(0,'rgba(255,246,200,1)'); lg.addColorStop(1,'rgba(255,190,90,0)');
+        ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(w/2,104,86,0,6.3); ctx.fill();
+        ctx.fillStyle='#fff3c8'; ctx.beginPath(); ctx.arc(w/2,100,17,0,6.3); ctx.fill();
+        ctx.fillStyle='rgba(46,90,44,.9)';
+        for(var i=0;i<26;i++){ ctx.beginPath();
+          ctx.ellipse(w-58+rr(-34,34),h-96+rr(-52,20),rr(8,20),rr(4,9),rnd()*3,0,6.3); ctx.fill(); }
+        ctx.fillStyle='#a85a3e'; ctx.fillRect(w-84,h-76,52,44);
+      } else { /* sky + Himal reflection in glass */
+        ctx.fillStyle='rgba(255,255,255,.85)';
+        ctx.beginPath(); ctx.moveTo(0,h*.62);
+        [[.18,.34],[.34,.52],[.5,.26],[.66,.5],[.82,.36],[1,.58]].forEach(function(p){ ctx.lineTo(p[0]*w,p[1]*h); });
+        ctx.lineTo(w,h*.62); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='rgba(70,110,140,.55)';
+        ctx.beginPath(); ctx.moveTo(0,h*.78);
+        [[.2,.6],[.42,.74],[.62,.56],[.84,.72],[1,.64]].forEach(function(p){ ctx.lineTo(p[0]*w,p[1]*h); });
+        ctx.lineTo(w,h*.78); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.30)';
+        ctx.beginPath(); ctx.moveTo(30,h); ctx.lineTo(w*.44,0); ctx.lineTo(w*.62,0); ctx.lineTo(w*.3,h); ctx.fill();
+      }
+      /* curtain sides */
+      ctx.fillStyle=warm?'rgba(122,44,36,.92)':'rgba(238,230,214,.88)';
+      ctx.fillRect(0,0,44,h); ctx.fillRect(w-44,0,44,h);
+      ctx.fillStyle='rgba(0,0,0,.22)';
+      for(var cv=0;cv<4;cv++){ ctx.fillRect(8+cv*10,0,4,h); ctx.fillRect(w-40+cv*10,0,4,h); }
+    });
+  }
+  var litWinTex=interiorTex(true), glassWinTex=interiorTex(false);
+  var woodMat=new THREE.MeshStandardMaterial({map:woodTex,bumpMap:woodTex,bumpScale:.5,roughness:.86});
+  var woodDarkMat=new THREE.MeshStandardMaterial({map:woodTex,color:0x9a7a5c,bumpMap:woodTex,bumpScale:.5,roughness:.9});
+  var terraMat=mat(0xa85a3e,.92), stoneMat2=mat(0x8d8474,.96);
+
+  /* ---- flagstone ground with wet sheen, drains, puddles ---- */
+  var pave=new THREE.Mesh(new THREE.PlaneGeometry(6.9,34.5),
+    new THREE.MeshStandardMaterial({map:paveTex,bumpMap:paveTex,bumpScale:1.1,roughness:.82}));
+  pave.rotation.x=-Math.PI/2; pave.position.set(0,.062,2); pave.receiveShadow=true; G.add(pave);
+  [-3.08,3.08].forEach(function(x){
+    plane(G,.34,34,mat(0x3e3a32,.95),x,.07,2,0,-Math.PI/2);
+    for(var gz=17;gz>-14;gz-=2.3){
+      box(G,.3,.035,.62,mat(0x2c3036,.55,.55),x,.085,gz).castShadow=false;
+      for(var b=0;b<4;b++) box(G,.26,.045,.05,M.iron,x,.1,gz-.21+b*.14).castShadow=false;
+    }
+  });
+  [[-1.5,14.6,1.05],[1.7,5.8,.85],[-.9,-3.2,1.2],[1.4,-10.6,.95]].forEach(function(p){
+    var pud=new THREE.Mesh(new THREE.CircleGeometry(p[2],26),
+      new THREE.MeshStandardMaterial({color:0x7fa8c0,roughness:.05,metalness:.25,transparent:true,opacity:.78}));
+    pud.rotation.x=-Math.PI/2; pud.position.set(p[0],.082,p[1]); pud.scale.y=.6; pud.receiveShadow=true; G.add(pud);
+  });
+  /* worn centre stepping stones */
+  for(var sz=18;sz>-14;sz-=1.55){
+    var st=box(G,rr(1.1,1.5),.07,rr(.8,1.05),stoneMat2,rr(-.35,.35),.085,sz,rr(-.06,.06));
+    st.castShadow=false;
+  }
+
+  /* ---- facades: brick overlay + real recessed windows ---- */
+  var slots=[16,10.4,4.8,-0.8,-6.4,-12];
+  function windowUnit(s,z,y,lit,shutter){
+    var fx=s*3.205, ry=s<0?Math.PI/2:-Math.PI/2;
+    box(G,.16,1.62,1.14,mat(0x241a10,.95),s*3.3,y,z);                 /* dark recess */
+    var glass=new THREE.Mesh(new THREE.PlaneGeometry(.94,1.42),
+      new THREE.MeshStandardMaterial({map:lit?litWinTex:glassWinTex,
+        emissive:lit?0xffb84d:0x223a4a,emissiveMap:lit?litWinTex:glassWinTex,
+        emissiveIntensity:lit?.75:.28,roughness:lit?.5:.08,metalness:lit?0:.3}));
+    glass.position.set(fx,y,z); glass.rotation.y=ry; G.add(glass);
+    /* timber frame + mullions */
+    box(G,.12,.12,1.2,woodDarkMat,s*3.2,y+.81,z); box(G,.12,.12,1.2,woodDarkMat,s*3.2,y-.81,z);
+    box(G,.12,1.74,.12,woodDarkMat,s*3.2,y,z-.57); box(G,.12,1.74,.12,woodDarkMat,s*3.2,y,z+.57);
+    box(G,.07,1.5,.07,woodDarkMat,s*3.16,y,z).castShadow=false;
+    box(G,.07,.07,1.02,woodDarkMat,s*3.16,y+.24,z).castShadow=false;
+    box(G,.34,.11,1.36,stoneMat2,s*3.12,y-.92,z);                     /* stone sill */
+    if(shutter){ [-1,1].forEach(function(q){
+      var sh=box(G,.06,1.56,.52,woodMat,s*3.14,y,z+q*.86); sh.rotation.y=q*.38*s;
+    }); }
+    if(rnd()<.62){ /* flower box under sill */
+      box(G,.3,.24,1.05,woodMat,s*3.02,y-1.12,z);
+      for(var i=0;i<7;i++){
+        sph(G,rr(.11,.17),pick([M.leaf,M.leaf2,M.leaf3]),s*3.0+rr(-.06,.06),y-.94+rr(0,.08),z+rr(-.44,.44),1,.75,1).castShadow=false;
+        if(rnd()<.75) sph(G,.055,mat(pick([0xd94f6a,0xf2c230,0xe86a4a,0xc95e7a]),.65),
+          s*2.94,y-.84,z+rr(-.46,.46)).castShadow=false;
+      }
+    }
+  }
+  slots.forEach(function(z,i){
+    [-1,1].forEach(function(s){
+      if(s>0 && (i===3||i===4)) return; /* temple courtyard side stays open */
+      var pal=oldPalette[(i+(s>0?3:0))%oldPalette.length];
+      var hgt=s<0?8+((i*37)%5):8+((i*53)%5);
+      var top=hgt-.12, bot=3.18, fh=top-bot;
+      var bt=brickTex(pal.base,pal.trim);
+      var fac=new THREE.Mesh(new THREE.PlaneGeometry(5.62,fh),
+        new THREE.MeshStandardMaterial({map:bt,bumpMap:bt,bumpScale:.9,roughness:.94}));
+      fac.position.set(s*3.285,bot+fh/2,z); fac.rotation.y=s<0?Math.PI/2:-Math.PI/2;
+      fac.receiveShadow=true; G.add(fac);
+      /* string courses between floors */
+      [5.55,8.1].forEach(function(y){ if(y<top-.4) box(G,.2,.17,5.7,stoneMat2,s*3.2,y,z); });
+      for(var row=0;row<2;row++){
+        var wy=row?7.35:4.72; if(wy>top-.95) continue;
+        for(var cix=-1;cix<=1;cix++)
+          windowUnit(s,z+cix*1.78,wy,rnd()<.52,rnd()<.4);
+      }
+      /* shopfront timber: posts, lintel, carved brackets, step */
+      [-2.35,2.35].forEach(function(dz){
+        box(G,.2,3.15,.2,woodDarkMat,s*3.18,1.58,z+dz);
+        var br=box(G,.13,1.05,.13,woodMat,s*3.05,2.78,z+dz*.82); br.rotation.x=(dz>0?-1:1)*.72;
+      });
+      box(G,.22,.3,5.15,woodDarkMat,s*3.16,3.22,z);
+      box(G,.72,.13,2.3,stoneMat2,s*2.95,.1,z).castShadow=false;
+      box(G,.5,.13,1.9,stoneMat2,s*3.05,.2,z).castShadow=false;
+      /* drainpipe with brackets + wall vine */
+      cyl(G,.045,.045,hgt-.6,mat(0x5e6a72,.45,.6),s*3.16,(hgt-.6)/2+.3,z+2.62,8).castShadow=false;
+      for(var vy=.7;vy<Math.min(hgt-1,7.4);vy+=.62){
+        sph(G,rr(.2,.34),pick([M.leaf,M.leaf3]),s*3.12+rr(-.05,.05),vy,z-2.62+rr(-.16,.16),.55,1,1).castShadow=false;
+        if(rnd()<.3) sph(G,.06,mat(0xd94f6a,.65),s*2.98,vy+.1,z-2.62+rr(-.2,.2)).castShadow=false;
+      }
+    });
+  });
+  /* two balconies with railing, pots, drying cloth */
+  [[-1,10.4],[1,4.8]].forEach(function(b){
+    var s=b[0],z=b[1],y=5.72;
+    box(G,1.05,.15,2.5,stoneMat2,s*2.78,y,z);
+    box(G,.08,.08,2.5,M.iron,s*2.3,y+.92,z);
+    for(var i=0;i<9;i++) cyl(G,.026,.026,.9,M.iron,s*2.3,y+.47,z-1.12+i*.28,6).castShadow=false;
+    [-1.22,1.22].forEach(function(dz){ box(G,1.0,.08,.08,M.iron,s*2.78,y+.92,z+dz); });
+    [-.8,0,.8].forEach(function(dz){
+      cyl(G,.17,.13,.3,terraMat,s*2.55,y+.24,z+dz,12);
+      sph(G,.26,M.leaf2,s*2.55,y+.52,z+dz,1,.8,1).castShadow=false;
+    });
+    var cloth=plane(G,1.15,.85,new THREE.MeshStandardMaterial({map:stripesTex('#c95e7a','#f2ead8'),
+      roughness:.95,side:THREE.DoubleSide}),s*2.32,y+.48,z-.55,s<0?Math.PI/2:-Math.PI/2);
+    cloth.castShadow=false;
+  });
+
+  /* ---- street life props at the edges (walkway stays clear) ---- */
+  function crate(x,z,palette){
+    box(G,.62,.36,.62,woodMat,x,.24,z,rr(-.14,.14));
+    box(G,.66,.07,.66,woodDarkMat,x,.45,z).castShadow=false;
+    for(var i=0;i<8;i++) sph(G,rr(.09,.13),mat(pick(palette),.55),
+      x+rr(-.2,.2),.56+rr(0,.1),z+rr(-.2,.2)).castShadow=false;
+    collCircles.push({x:x,z:z,r:.42});
+  }
+  function sack(x,z,col){
+    var sk=sph(G,.34,mat(col,.98),x,.34,z,1,1.12,1); sk.castShadow=true;
+    cyl(G,.13,.2,.22,mat(col,.98),x,.78,z,10).castShadow=false;
+    collCircles.push({x:x,z:z,r:.36});
+  }
+  function pot(x,z){
+    cyl(G,.24,.17,.42,terraMat,x,.27,z,14);
+    cyl(G,.27,.27,.09,terraMat,x,.5,z,14).castShadow=false;
+    sph(G,.34,pick([M.leaf,M.leaf2]),x,.78,z,1,.85,1).castShadow=false;
+    for(var i=0;i<5;i++) sph(G,.06,mat(pick([0xd94f6a,0xf2c230,0xe86a4a]),.6),
+      x+rr(-.26,.26),.92+rr(0,.16),z+rr(-.26,.26)).castShadow=false;
+    collCircles.push({x:x,z:z,r:.3});
+  }
+  var fruit=[0xe86a2a,0xd94f3a,0xf2c230,0x5aa84a,0xc93b32];
+  slots.forEach(function(z,i){
+    crate(-2.72,z-1.95,fruit); pot(-2.86,z+2.0);
+    if(i%2) sack(-2.78,z+1.35,pick([0xcbb894,0xb8a888,0x9a8a6a]));
+    if(!(i===3||i===4)){ crate(2.72,z+1.95,fruit); pot(2.86,z-2.0);
+      if(i%2===0) sack(2.78,z-1.35,pick([0xb8a888,0xa89878,0xc4b294])); }
+  });
+  /* cloth rolls + book stacks leaning by shopfronts */
+  [[-2.8,8.2],[2.8,-9.8]].forEach(function(p){
+    for(var i=0;i<5;i++){
+      var roll=cyl(G,.09,.09,1.5,mat(pick([0xc95e7a,0x3a6ea8,0xd9a441,0x4a8a5a,0x8a5aa8]),.9),
+        p[0],.72,p[1]+i*.2,10);
+      roll.rotation.z=(p[0]<0?-1:1)*.24; roll.castShadow=false;
+    }
+    collCircles.push({x:p[0],z:p[1]+.4,r:.42});
+  });
+  [[-2.82,12.6],[2.82,2.6]].forEach(function(p){
+    for(var i=0;i<7;i++) box(G,.44,.09,.32,mat(pick([0xb84a3a,0x3a6ea8,0x4a8a5a,0xd9a441,0xe8dcc2]),.85),
+      p[0],.14+i*.095,p[1],rr(-.16,.16)).castShadow=false;
+    collCircles.push({x:p[0],z:p[1],r:.34});
+  });
+  /* bicycle leaning on west wall */
+  (function bike(){
+    var bx=-2.82,bz=7.4;
+    [-0.52,0.52].forEach(function(dz){
+      var wheel=new THREE.Mesh(new THREE.TorusGeometry(.34,.028,8,26),M.iron);
+      wheel.position.set(bx,.36,bz+dz); wheel.rotation.y=Math.PI/2; wheel.castShadow=true; G.add(wheel);
+      for(var sp=0;sp<4;sp++){ var spoke=cyl(G,.012,.012,.64,mat(0xb8bcc0,.4,.7),bx,.36,bz+dz,5);
+        spoke.rotation.x=sp*Math.PI/4; spoke.castShadow=false; }
+    });
+    var bar1=cyl(G,.03,.03,1.05,mat(0x2e6f8e,.4,.5),bx,.68,bz,8); bar1.rotation.x=Math.PI/2.25;
+    var bar2=cyl(G,.03,.03,.78,mat(0x2e6f8e,.4,.5),bx,.58,bz-.3,8); bar2.rotation.x=.7;
+    box(G,.2,.07,.3,M.woodDark,bx,.86,bz-.48);
+    var hb=cyl(G,.025,.025,.5,M.iron,bx,.92,bz+.55,8); hb.rotation.z=Math.PI/2;
+    box(G,.34,.3,.4,woodMat,bx,.72,bz+.62); /* front basket */
+    for(var i=0;i<5;i++) sph(G,.08,mat(pick(fruit),.6),bx+rr(-.1,.1),.92,bz+.62+rr(-.12,.12)).castShadow=false;
+    collCircles.push({x:bx,z:bz,r:.55});
+  })();
+  /* tea table with steaming cups, east side */
+  (function tea(){
+    var tx=2.62,tz=13.2;
+    cyl(G,.52,.52,.06,woodMat,tx,.74,tz,18);
+    cyl(G,.05,.07,.72,M.iron,tx,.37,tz,10);
+    [[-.22,-.14],[.2,.16],[.05,-.28]].forEach(function(o){
+      cyl(G,.075,.055,.1,mat(0xf2ead8,.5),tx+o[0],.83,tz+o[1],12).castShadow=false;
+      cyl(G,.062,.062,.02,mat(0x8a4a22,.35),tx+o[0],.885,tz+o[1],12).castShadow=false;
+      var steam=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTex,transparent:true,opacity:.4,depthWrite:false}));
+      steam.position.set(tx+o[0],1.12,tz+o[1]); steam.scale.set(.3,.46,1); G.add(steam);
+    });
+    cyl(G,.11,.14,.24,mat(0xb8bcc0,.3,.8),tx+.3,.9,tz-.3,12).castShadow=false; /* kettle */
+    collCircles.push({x:tx,z:tz,r:.55});
+  })();
+  /* sleeping cat on a warm step */
+  (function cat(){
+    var cx=-2.7,cz=-3.4;
+    sph(G,.3,mat(0xd98a4a,.95),cx,.24,cz,1,.62,1.25);
+    sph(G,.17,mat(0xd98a4a,.95),cx+.05,.34,cz+.36);
+    [-1,1].forEach(function(q){ var ear=new THREE.Mesh(new THREE.ConeGeometry(.06,.13,6),mat(0xc9762e,.95));
+      ear.position.set(cx+.05+q*.09,.5,cz+.36); G.add(ear); });
+    var tail=new THREE.Mesh(new THREE.TorusGeometry(.3,.045,7,18,Math.PI*1.25),mat(0xc9762e,.95));
+    tail.position.set(cx,.13,cz-.1); tail.rotation.x=Math.PI/2; G.add(tail);
+    collCircles.push({x:cx,z:cz,r:.36});
+  })();
+
+  /* ---- overhead: sagging wires, lantern strings, pigeons ---- */
+  var lanternMat=new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa83d,emissiveIntensity:1.15,roughness:.5});
+  [15.2,9.6,4,-1.6,-7.2,-12.8].forEach(function(z,zi){
+    for(var wI=0;wI<3;wI++){
+      var pts=[],y0=6.9+wI*.42;
+      for(var i=0;i<=16;i++){ var t=i/16;
+        pts.push(new THREE.Vector3(-3.25+6.5*t,y0-Math.sin(t*Math.PI)*(.55+wI*.14),z+wI*.34+Math.sin(t*3.1+zi)*.12)); }
+      var tube=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.022,5),
+        mat(0x22262c,.7));
+      tube.castShadow=false; G.add(tube);
+    }
+    if(zi%2===0) for(var li=0;li<7;li++){
+      var t2=(li+.5)/7, lx=-3.1+6.2*t2, ly=6.35-Math.sin(t2*Math.PI)*.62;
+      sph(G,.13,lanternMat,lx,ly,z+.15,1,1.18,1).castShadow=false;
+      cyl(G,.035,.035,.07,M.woodDark,lx,ly+.17,z+.15,8).castShadow=false;
+      if(li%3===1) glow(G,lx,ly,z+.15,1.5);
+    }
+    /* pigeons on the wire */
+    for(var pg=0;pg<3;pg++){
+      var px=rr(-2.2,2.2), py=7.32-Math.sin((px+3.25)/6.5*Math.PI)*.55;
+      sph(G,.11,mat(pick([0x8a949c,0x6e7a86,0xb8bcc0]),.9),px,py+.12,z+.34,1,.9,1.35).castShadow=false;
+      sph(G,.065,mat(0x4a5a6a,.9),px,py+.24,z+.48).castShadow=false;
+      box(G,.09,.025,.2,mat(0x5e6a72,.9),px,py+.1,z+.18).castShadow=false;
+    }
+  });
+  /* warm local light pools down the galli */
+  if(!softwareGL) [12.5,2,-8.5].forEach(function(z){
+    var pl=new THREE.PointLight(0xffc98a,13,11,1.9);
+    pl.position.set(0,3.6,z); G.add(pl);
+  });
+  /* entrance board, Nepali + English */
+  var board=new THREE.Group(); board.position.set(0,0,18.6); G.add(board);
+  [-2.9,2.9].forEach(function(x){ box(board,.18,4.5,.18,woodDarkMat,x,2.25,0);
+    sph(board,.12,M.gold,x,4.62,0).castShadow=false; });
+  box(board,6.1,1.05,.14,woodDarkMat,0,3.95,0);
+  var bsign=new THREE.Mesh(new THREE.PlaneGeometry(5.9,.92),
+    new THREE.MeshStandardMaterial({map:signTex('Lioraven पुरानो गल्ली','OLD GALLI · चिया · किताब · पसल','#17456b','#f7ead2'),roughness:.75,side:THREE.DoubleSide}));
+  bsign.position.set(0,3.95,.09); board.add(bsign);
+  var bsign2=bsign.clone(); bsign2.position.z=-.09; bsign2.rotation.y=Math.PI; board.add(bsign2);
+  collCircles.push({x:-2.9,z:18.6,r:.3}); collCircles.push({x:2.9,z:18.6,r:.3});
+
+
+  /* merge this galli's ~1500 small static meshes by material (mobile too),
+     so photo detail does not cost 1500 draw calls */
+  try{
+    if(THREE.BufferGeometryUtils && THREE.BufferGeometryUtils.mergeGeometries){
+      G.updateMatrixWorld(true);
+      var pgGroups={}, pgRemove=[];
+      G.traverse(function(obj){
+        if(!obj.isMesh || obj.isInstancedMesh) return;
+        var m=obj.material; if(!m || Array.isArray(m)) return;
+        var key=m.uuid+'|'+(obj.castShadow?1:0)+'|'+(obj.receiveShadow?1:0)+'|'+(obj.geometry.index?1:0);
+        if(!pgGroups[key]) pgGroups[key]={material:m,geos:[],cast:obj.castShadow,receive:obj.receiveShadow};
+        var geo=obj.geometry.clone();
+        Object.keys(geo.attributes).forEach(function(nm){
+          if(nm!=='position'&&nm!=='normal'&&nm!=='uv') geo.deleteAttribute(nm); });
+        if(!geo.attributes.uv){ var nn=geo.attributes.position.count;
+          geo.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(nn*2),2)); }
+        geo.applyMatrix4(obj.matrixWorld);
+        pgGroups[key].geos.push(geo); pgRemove.push(obj);
+      });
+      var pgMerged=0;
+      Object.keys(pgGroups).forEach(function(key){
+        var grp=pgGroups[key]; if(grp.geos.length<2) return;
+        var merged=THREE.BufferGeometryUtils.mergeGeometries(grp.geos,false);
+        if(!merged) return;
+        var mm=new THREE.Mesh(merged,grp.material);
+        mm.castShadow=grp.cast; mm.receiveShadow=grp.receive;
+        merged.computeBoundingSphere(); G.add(mm); pgMerged++;
+        grp.done=true;
+      });
+      if(pgMerged) pgRemove.forEach(function(obj){
+        var m=obj.material;
+        var key=m.uuid+'|'+(obj.castShadow?1:0)+'|'+(obj.receiveShadow?1:0)+'|'+(obj.geometry.index?1:0);
+        if(pgGroups[key] && pgGroups[key].done && obj.parent) obj.parent.remove(obj);
+      });
+    }
+  }catch(e){}
+  if(typeof EXTRA_STOPS!=='undefined') EXTRA_STOPS.push({
+    name:'Lioraven पुरानो गल्ली — Photo Detail',sub:'OLD GALLI · इँटा · ढुङ्गा · बत्ती',
+    pos:[0,18.2],yaw:0,pitch:.04,
+    cap:'Lioraven पुरानो गल्ली — इँटाका घर, ढुङ्गे बाटो, झ्यालमा न्यानो बत्ती, चिया र किताब पसल। Photo-detail सुरु भएको ठाउँ।'});
+})();
+
 var mergedMeshes=[];
 /* merge static meshes by material to cut draw calls */
 (function mergeStatic(){
